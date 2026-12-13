@@ -100,7 +100,8 @@ function systemBody(msg) {
   const label = STATUS_LABEL[action] || msg.kind;
   const pillClass = { claim: "claimed", done: "done", fail: "failed" }[action] || "note";
   const ctx = { me: state.me, onRef: hooks.onRef };
-  const text = msg.body === label || msg.body.startsWith(`${label}:`) ? msg.body.slice(label.length + 1).trim() : msg.body;
+  const body = msg.body.replace(/^(claimed|reopened|released) #\d+/, "$1"); // rows from before ids moved out
+  const text = body === label || body.startsWith(`${label}:`) ? body.slice(label.length + 1).trim() : body;
   return h(
     "div",
     { class: "body" },
@@ -148,13 +149,22 @@ function messageNode(msg, prev) {
   if (isForMe(msg)) classes.push("to-me");
   return h(
     "li",
-    { class: classes.join(" "), dataset: { id: msg.id }, id: `m${msg.id}` },
+    { class: classes.join(" "), dataset: { id: msg.id }, id: `m${msg.id}`, onclick: selectRow },
     sys ? null : metaNode(msg),
     !sys && msg.reply_to ? replyLine(msg) : null,
     sys ? systemBody(msg) : bodyNode(msg),
     threadCount(msg),
     actionsNode(msg),
   );
+}
+
+/** Touch screens have no hover: a tap on a row selects it and reveals its reply/copy actions. */
+function selectRow(e) {
+  if (!matchMedia("(max-width: 900px)").matches || e.target.closest("a, button, .strip")) return;
+  const row = e.currentTarget;
+  const wasSelected = row.classList.contains("selected");
+  document.querySelector(".msg.selected")?.classList.remove("selected");
+  if (!wasSelected) row.classList.add("selected");
 }
 
 function dayNode(ts) {

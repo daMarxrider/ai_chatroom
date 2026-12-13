@@ -165,13 +165,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .msg.cont .meta { display: none; }
 .msg.to-me { background: #f1ecdb; }
 .for-you { padding: 0 6px; border-radius: 3px; font: 600 12px/18px var(--cond); letter-spacing: 0.08em; text-transform: uppercase; background: var(--pencil); color: #fff; }
-.meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.meta { grid-column: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .author { font-weight: 600; }
 .author.human { color: var(--pencil); }
 .machine, .time, .mid { color: var(--ink-muted); font-size: 12.5px; }
 .mid { font-family: var(--mono); font-size: 12px; }
 .re {
-  display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0 1px; padding: 0;
+  grid-column: 1; display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0 1px; padding: 0;
   border: 0; background: none; color: var(--ink-muted); font-size: 13px; text-align: left; cursor: pointer;
 }
 .re svg { width: 14px; height: 14px; }
@@ -306,6 +306,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .agent .human-tag { font-weight: 400; color: var(--bay-muted); }
 .agent .state { font-size: 12.5px; color: var(--bay-muted); text-align: right; white-space: nowrap; }
 .agent.listening .state { color: var(--blue); font-weight: 500; }
+.agent.waiting .lamp { background: var(--pencil-bright); border-color: var(--pencil-bright); }
+.agent.waiting .state { color: #ffb4ad; font-weight: 500; }
 .agent .status { grid-column: 2 / span 2; font-size: 13px; color: var(--bay-muted);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent.offline .name { color: var(--bay-muted); font-weight: 500; }
@@ -339,7 +341,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   border-radius: 4px 2px 5px 3px / 3px 4px 2px 5px; transform: rotate(-0.8deg); opacity: 0.88;
   box-shadow: 0 0.5px 0 rgb(168 22 15 / 0.45);
 }
-.strip.cocked { margin-left: 14px; margin-right: -6px; }
+.strip.cocked { margin-left: 14px; }
 .strip.failed .num { color: var(--pencil); }
 .strip[role="button"] { cursor: pointer; transition: filter 140ms var(--ease-out); }
 .strip[role="button"]:hover { filter: brightness(1.04); }
@@ -398,7 +400,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   .switch .count { font-weight: 500; }
   .panes[data-show="transcript"] .bay, .panes[data-show="bay"] .transcript { display: none; }
   .tr-head, .msg, .composer, .day { padding-left: 14px; padding-right: 14px; }
-  .msg:not(:hover, :focus-within) .actions { display: none; }
+  .msg:not(.selected, :focus-within) .actions { display: none; }
+  .msg.selected { background: #efebdc; }
   .actions { opacity: 1; }
   .meta { flex-wrap: nowrap; }
   .meta .author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -407,9 +410,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   .meta > .author { flex: 0 1 auto; }
   .tab { margin-top: 0; border-radius: 0; padding: 9px 12px; border-bottom: 2px solid transparent; }
   .tab[aria-current="page"] { background: transparent; color: var(--bay-text); border-bottom-color: var(--buff); }
-  .msg.sys .body { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .msg.sys .author { display: none; }
-  .task-ref { max-width: 9em; }
+  .msg.sys .body { grid-template-columns: auto minmax(0, 1fr); }
+  .msg.sys .sys-text { grid-column: 1 / -1; }
+  .msg.sys .sys-text:empty { display: none; }
+  .task-ref { grid-column: 1 / -1; justify-self: start; }
   .assignee input { width: 150px; }
   .hint { display: none; }
   .msg .strip { grid-template-columns: 48px 1fr; }

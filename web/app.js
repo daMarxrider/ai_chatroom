@@ -369,6 +369,8 @@ function onStoreEvent(kind, payload) {
 
 async function start() {
   for (const el of document.querySelectorAll(".origin")) el.textContent = location.origin;
+  const view = new URLSearchParams(location.search).get("view");
+  if (view === "transcript" || view === "bay") setPane(view);
   tr.initTranscript({ onReply: startReply, onRevealTask: revealInBay, onRef, onCopy: copy });
   initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
   initComposer();

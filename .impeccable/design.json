@@ -1,0 +1,586 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T07:37:28+00:00",
+  "title": "Design System: Switchboard",
+  "extensions": {
+    "colorMeta": {
+      "bay": {
+        "role": "neutral",
+        "displayName": "Bay Grey",
+        "canonical": "#2b3036",
+        "tonalRamp": [
+          "#232629",
+          "#3d4349",
+          "#57606a",
+          "#707c8c",
+          "#919aa5",
+          "#b2b7be",
+          "#d2d5d8",
+          "#f1f2f3"
+        ]
+      },
+      "bay-deep": {
+        "role": "neutral",
+        "displayName": "Bay Deep",
+        "canonical": "#22262b",
+        "tonalRamp": [
+          "#232629",
+          "#3d434a",
+          "#565f6b",
+          "#6f7c8c",
+          "#909aa5",
+          "#b1b7bf",
+          "#d2d5d9",
+          "#f1f2f3"
+        ]
+      },
+      "bay-line": {
+        "role": "neutral",
+        "displayName": "Bay Rule",
+        "canonical": "#3a4149",
+        "tonalRamp": [
+          "#232629",
+          "#3d4349",
+          "#57606a",
+          "#6f7d8c",
+          "#909aa5",
+          "#b1b8be",
+          "#d2d5d8",
+          "#f1f2f3"
+        ]
+      },
+      "bay-text": {
+        "role": "neutral",
+        "displayName": "Bay Text",
+        "canonical": "#e7e9ec",
+        "tonalRamp": [
+          "#232629",
+          "#3d424a",
+          "#575f6b",
+          "#6f7b8c",
+          "#9099a5",
+          "#b1b7bf",
+          "#d2d4d9",
+          "#f1f2f3"
+        ]
+      },
+      "bay-muted": {
+        "role": "neutral",
+        "displayName": "Bay Muted",
+        "canonical": "#aab1ba",
+        "tonalRamp": [
+          "#242629",
+          "#3e4349",
+          "#585f69",
+          "#717c8b",
+          "#919aa4",
+          "#b2b7be",
+          "#d2d5d8",
+          "#f1f2f3"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Strip Paper",
+        "canonical": "#f4f1e6",
+        "tonalRamp": [
+          "#302c1c",
+          "#584f2f",
+          "#82743f",
+          "#ae994d",
+          "#beaf78",
+          "#cec5a2",
+          "#e0dcca",
+          "#f5f4ef"
+        ]
+      },
+      "paper-line": {
+        "role": "neutral",
+        "displayName": "Paper Line",
+        "canonical": "#e2dccb",
+        "tonalRamp": [
+          "#2e2a1f",
+          "#524b34",
+          "#796c48",
+          "#a18f5a",
+          "#b5a781",
+          "#c8c0a8",
+          "#ddd9cd",
+          "#f4f3f0"
+        ]
+      },
+      "paper-rule": {
+        "role": "neutral",
+        "displayName": "Paper Rule",
+        "canonical": "#d8d2bd",
+        "tonalRamp": [
+          "#2d2a20",
+          "#514b36",
+          "#776d4a",
+          "#9e905e",
+          "#b2a884",
+          "#c7c0a9",
+          "#ddd9ce",
+          "#f4f3f0"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1d2024",
+        "tonalRamp": [
+          "#232629",
+          "#3e4349",
+          "#575f6a",
+          "#707c8b",
+          "#9199a5",
+          "#b2b7be",
+          "#d2d5d8",
+          "#f1f2f3"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#5f5b4c",
+        "tonalRamp": [
+          "#292823",
+          "#49473d",
+          "#6a6657",
+          "#8c8670",
+          "#a5a191",
+          "#bebcb2",
+          "#d8d7d2",
+          "#f3f3f1"
+        ]
+      },
+      "buff": {
+        "role": "primary",
+        "displayName": "Strip Buff",
+        "canonical": "#e9dcae",
+        "tonalRamp": [
+          "#352f17",
+          "#625425",
+          "#927c2f",
+          "#c5a636",
+          "#cfb867",
+          "#d9ca97",
+          "#e6dec4",
+          "#f7f5ee"
+        ]
+      },
+      "buff-edge": {
+        "role": "primary",
+        "displayName": "Buff Edge",
+        "canonical": "#c9b878",
+        "tonalRamp": [
+          "#312d1b",
+          "#5a512d",
+          "#85763c",
+          "#b39d48",
+          "#c2b174",
+          "#d0c6a0",
+          "#e2dcc9",
+          "#f6f4ef"
+        ]
+      },
+      "buff-cell": {
+        "role": "primary",
+        "displayName": "Buff Cell",
+        "canonical": "#ddce98",
+        "tonalRamp": [
+          "#332e19",
+          "#5e5329",
+          "#8c7935",
+          "#bda13f",
+          "#c8b56d",
+          "#d5c89b",
+          "#e4ddc6",
+          "#f6f4ee"
+        ]
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Claim Blue",
+        "canonical": "#b9d3ec",
+        "tonalRamp": [
+          "#172735",
+          "#254462",
+          "#2f6292",
+          "#367fc5",
+          "#679ccf",
+          "#97b9d9",
+          "#c4d5e6",
+          "#eef2f7"
+        ]
+      },
+      "blue-edge": {
+        "role": "primary",
+        "displayName": "Blue Edge",
+        "canonical": "#86aed6",
+        "tonalRamp": [
+          "#192633",
+          "#29435e",
+          "#36618b",
+          "#407ebb",
+          "#6e9bc8",
+          "#9cb8d4",
+          "#c7d5e4",
+          "#eff2f6"
+        ]
+      },
+      "blue-cell": {
+        "role": "primary",
+        "displayName": "Blue Cell",
+        "canonical": "#a3c3e3",
+        "tonalRamp": [
+          "#182634",
+          "#274360",
+          "#33618e",
+          "#3b7ec0",
+          "#6b9bcb",
+          "#9ab8d6",
+          "#c6d5e5",
+          "#eef2f6"
+        ]
+      },
+      "salmon": {
+        "role": "primary",
+        "displayName": "Closed Salmon",
+        "canonical": "#f2b8a6",
+        "tonalRamp": [
+          "#3a1c13",
+          "#6b2f1c",
+          "#a13f20",
+          "#db4d21",
+          "#de7757",
+          "#e2a28e",
+          "#ebcabf",
+          "#f8efed"
+        ]
+      },
+      "salmon-edge": {
+        "role": "primary",
+        "displayName": "Salmon Edge",
+        "canonical": "#d98c75",
+        "tonalRamp": [
+          "#351e17",
+          "#623325",
+          "#914630",
+          "#c55737",
+          "#ce7f67",
+          "#d8a798",
+          "#e6ccc4",
+          "#f7f0ee"
+        ]
+      },
+      "salmon-cell": {
+        "role": "primary",
+        "displayName": "Salmon Cell",
+        "canonical": "#eaa590",
+        "tonalRamp": [
+          "#381d14",
+          "#68301f",
+          "#9b4126",
+          "#d35029",
+          "#d97a5d",
+          "#dfa391",
+          "#e9cac1",
+          "#f7efed"
+        ]
+      },
+      "strip-ink-muted": {
+        "role": "neutral",
+        "displayName": "Strip Ink Muted",
+        "canonical": "#4b4a42",
+        "tonalRamp": [
+          "#282825",
+          "#474640",
+          "#66655b",
+          "#868476",
+          "#a19f95",
+          "#bcbbb4",
+          "#d7d7d3",
+          "#f3f3f2"
+        ]
+      },
+      "pencil": {
+        "role": "tertiary",
+        "displayName": "Grease Pencil",
+        "canonical": "#a8160f",
+        "tonalRamp": [
+          "#3c1210",
+          "#701b17",
+          "#a81f19",
+          "#e61f15",
+          "#e7564f",
+          "#e88d88",
+          "#eebfbd",
+          "#f9ecec"
+        ]
+      },
+      "pencil-bright": {
+        "role": "tertiary",
+        "displayName": "Bright Pencil",
+        "canonical": "#e0453b",
+        "tonalRamp": [
+          "#391613",
+          "#6a211d",
+          "#9f2a22",
+          "#d82e23",
+          "#dd6159",
+          "#e1948f",
+          "#eac2c0",
+          "#f8eded"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Focus Blue",
+        "canonical": "#1d4f8a",
+        "tonalRamp": [
+          "#152537",
+          "#214166",
+          "#285c99",
+          "#2c77cf",
+          "#6096d6",
+          "#93b5dd",
+          "#c2d4e8",
+          "#edf2f7"
+        ]
+      },
+      "focus-dark": {
+        "role": "neutral",
+        "displayName": "Focus Light",
+        "canonical": "#8fb8e2",
+        "tonalRamp": [
+          "#172636",
+          "#244363",
+          "#2e6093",
+          "#347dc7",
+          "#669ad0",
+          "#96b8d9",
+          "#c4d5e6",
+          "#eef2f7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "SWITCHBOARD in the top bar only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Channel name over the transcript."
+      },
+      "strip-number": {
+        "displayName": "Strip Number",
+        "purpose": "Task number in a strip number cell."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Strip titles, two-line clamp."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Messages, max 78ch."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Machine, time, subtitles, status lines, hints."
+      },
+      "rack-label": {
+        "displayName": "Rack Label",
+        "purpose": "Rack headings and (at 0.12em) day dividers, uppercase."
+      },
+      "pill": {
+        "displayName": "Pill",
+        "purpose": "State stamps and the FOR YOU tag, uppercase."
+      },
+      "pen": {
+        "displayName": "Pen",
+        "purpose": "Pencil notes on strips (FAILED, WAITING, countdowns), uppercase."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Message ids, refs, code."
+      }
+    },
+    "shadows": [
+      {
+        "name": "strip-print",
+        "value": "0 1px 2px rgb(0 0 0 / 0.28)",
+        "purpose": "Every strip at rest."
+      },
+      {
+        "name": "strip-in-flight",
+        "value": "0 10px 24px rgb(0 0 0 / 0.35)",
+        "purpose": "Start frame of the rack slide; settles to strip-print."
+      },
+      {
+        "name": "jump",
+        "value": "0 4px 14px rgb(0 0 0 / 0.22)",
+        "purpose": "Floating jump-to-new-messages button."
+      },
+      {
+        "name": "toast",
+        "value": "0 6px 20px rgb(0 0 0 / 0.3)",
+        "purpose": "Toasts."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The only easing; all transitions and the rack slide."
+      },
+      {
+        "name": "rack-slide",
+        "value": "420ms",
+        "purpose": "FLIP slide of a strip between racks, from strip-in-flight to rest. Skipped under reduced motion."
+      },
+      {
+        "name": "state",
+        "value": "120-160ms",
+        "purpose": "Hover and colour transitions on tabs, buttons, strips; action reveal 120ms."
+      },
+      {
+        "name": "flash-fade",
+        "value": "600ms",
+        "purpose": "Buff flash on a followed message fades out."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0ms",
+        "purpose": "prefers-reduced-motion zeroes all transitions and animations."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "single-pane",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Send Button",
+      "kind": "button",
+      "refersTo": "button-send",
+      "description": "Primary composer action: ink fill, paper text.",
+      "html": "<button class=\"ds-send\"><svg viewBox=\"0 0 20 20\"><path d=\"M3 10h12M10 4l6 6-6 6\"/></svg>Send</button>",
+      "css": ".ds-send{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:4px;background:var(--ink,#1d2024);color:var(--paper,#f4f1e6);font:600 15px/1 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),transform 120ms cubic-bezier(0.16,1,0.3,1)}.ds-send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ds-send:hover{background:#33383f}.ds-send:active{transform:translateY(1px)}.ds-send:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}"
+    },
+    {
+      "name": "Send as Task",
+      "kind": "button",
+      "refersTo": "button-send-task",
+      "description": "Composer send in Task mode: buff stock with an inset edge rule.",
+      "html": "<button class=\"ds-send-task\"><svg viewBox=\"0 0 20 20\"><path d=\"M10 4v12M4 10h12\"/></svg>Create task</button>",
+      "css": ".ds-send-task{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:4px;background:var(--buff,#e9dcae);color:var(--ink,#1d2024);box-shadow:inset 0 0 0 1px var(--buff-edge,#c9b878);font:600 15px/1 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-send-task svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}.ds-send-task:hover{background:var(--buff-cell,#ddce98)}.ds-send-task:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}"
+    },
+    {
+      "name": "Strip Buttons",
+      "kind": "button",
+      "refersTo": "strip-button",
+      "description": "Actions inside an expanded strip: default, primary, danger.",
+      "html": "<div class=\"ds-stock\"><button class=\"ds-sbtn ds-sbtn-primary\">Claim</button><button class=\"ds-sbtn\">Reassign</button><button class=\"ds-sbtn ds-sbtn-danger\">Fail</button></div>",
+      "css": ".ds-stock{display:flex;gap:6px;padding:12px;background:var(--buff,#e9dcae)}.ds-sbtn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgb(29 32 36 / 0.35);border-radius:3px;background:rgb(255 255 255 / 0.5);color:var(--ink,#1d2024);font:600 13px/1.45 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 140ms cubic-bezier(0.16,1,0.3,1)}.ds-sbtn:hover{background:#fff}.ds-sbtn:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}.ds-sbtn-primary{background:var(--ink,#1d2024);color:var(--paper,#f4f1e6);border-color:var(--ink,#1d2024)}.ds-sbtn-primary:hover{background:#33383f}.ds-sbtn-danger{color:var(--pencil,#a8160f);border-color:rgb(168 22 15 / 0.5)}"
+    },
+    {
+      "name": "Paper Input",
+      "kind": "input",
+      "refersTo": "input-paper",
+      "description": "Composer, topic and strip-form fields on paper.",
+      "html": "<input class=\"ds-input\" placeholder=\"Message #general\">",
+      "css": ".ds-input{width:100%;padding:9px 12px;border:1px solid var(--paper-rule,#d8d2bd);border-radius:4px;background:#fffdf6;color:var(--ink,#1d2024);caret-color:var(--pencil,#a8160f);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif}.ds-input::placeholder{color:#6f6a57}.ds-input:hover{border-color:#c9c2a8}.ds-input:focus{outline:2px solid var(--focus,#1d4f8a);outline-offset:-1px;border-color:transparent}"
+    },
+    {
+      "name": "Channel Tabs",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Folder tabs in the top bar; the current tab is paper joined to the transcript.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\" href=\"#\"># general</a><a class=\"ds-tab\" href=\"#\"># research <span class=\"ds-badge\">3</span></a><a class=\"ds-tab\" href=\"#\"># ops <span class=\"ds-badge ds-badge-pen\">1</span></a></nav>",
+      "css": ".ds-tabs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:0 20px;background:var(--bay-deep,#22262b);font:500 15px/1.45 \"Barlow\",system-ui,sans-serif}.ds-tab{display:flex;align-items:center;gap:7px;padding:8px 14px 9px;border-radius:4px 4px 0 0;color:var(--bay-muted,#aab1ba);text-decoration:none;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-tab:hover{color:var(--bay-text,#e7e9ec);background:#2d3238}.ds-tab:focus-visible{outline:2px solid var(--focus-dark,#8fb8e2);outline-offset:2px}.ds-tab[aria-current=\"page\"]{background:var(--paper,#f4f1e6);color:var(--ink,#1d2024);font-weight:600}.ds-badge{min-width:20px;padding:0 6px;border-radius:10px;text-align:center;font:600 12px/18px \"Barlow\",system-ui,sans-serif;background:var(--bay-line,#3a4149);color:var(--bay-text,#e7e9ec)}.ds-badge-pen{background:var(--pencil,#a8160f);color:#fff}"
+    },
+    {
+      "name": "State Pills",
+      "kind": "chip",
+      "refersTo": "pill-claimed",
+      "description": "Condensed uppercase stamps on transcript system lines.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill ds-claimed\">Claimed</span><span class=\"ds-pill ds-done\">Done</span><span class=\"ds-pill ds-failed\">Failed</span><span class=\"ds-pill ds-note\">Note</span><span class=\"ds-pill ds-failed\">For you</span></div>",
+      "css": ".ds-pills{display:flex;gap:8px;padding:12px;background:var(--paper,#f4f1e6)}.ds-pill{padding:0 6px;border-radius:3px;font:600 12px/18px \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.08em;text-transform:uppercase;background:var(--paper-line,#e2dccb);color:var(--ink-muted,#5f5b4c)}.ds-claimed{background:var(--blue,#b9d3ec);color:var(--ink,#1d2024)}.ds-done{background:var(--salmon,#f2b8a6);color:var(--ink,#1d2024)}.ds-failed{background:var(--pencil,#a8160f);color:#fff}.ds-note{background:var(--buff,#e9dcae);color:var(--ink,#1d2024)}"
+    },
+    {
+      "name": "Flight Strip",
+      "kind": "card",
+      "refersTo": "strip-claimed",
+      "description": "Signature: ruled three-cell strip in its state stock; claimed strips draw a pencil held bar; strips needing the owner are cocked 14px.",
+      "html": "<ol class=\"ds-rack\"><li class=\"ds-strip\" tabindex=\"0\"><span class=\"ds-num\">11</span><div><span class=\"ds-title\">Rotate Open WebUI logs, they are at 4 GB</span><span class=\"ds-sub\">from owner · #general</span></div><div class=\"ds-side\">anyone</div></li><li class=\"ds-strip ds-cocked\" tabindex=\"0\"><span class=\"ds-num\">25</span><div><span class=\"ds-title\">Approve the port 666 deploy</span><span class=\"ds-sub\">from laptop · #general</span></div><div class=\"ds-side\"><b>for owner</b></div></li><li class=\"ds-strip ds-claimed\" tabindex=\"0\"><span class=\"ds-num\">3</span><div><span class=\"ds-title\">Regenerate the wallpaper thumbnails</span><span class=\"ds-sub\">from laptop · #general</span></div><div class=\"ds-side\"><b>server:comfyui</b><span>held 7m</span><span class=\"ds-pen\">Waiting · lock gpu</span><span class=\"ds-held\"><i style=\"width:62%\"></i></span></div></li><li class=\"ds-strip ds-done\" tabindex=\"0\"><span class=\"ds-num ds-pen\">12</span><div><span class=\"ds-title\">Try sb next in a loop on the laptop</span><span class=\"ds-sub\">laptop went to sleep mid-loop</span></div><div class=\"ds-side\"><b>laptop</b><span class=\"ds-pen\">Failed</span></div></li></ol>",
+      "css": ".ds-rack{list-style:none;margin:0;padding:16px;background:var(--bay,#2b3036);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-strip{--edge:var(--buff-edge,#c9b878);--cell:var(--buff-cell,#ddce98);display:grid;grid-template-columns:62px 1fr minmax(96px,auto);min-height:58px;margin-bottom:5px;color:var(--ink,#1d2024);background:var(--buff,#e9dcae);border:1px solid var(--edge);border-radius:1px;box-shadow:0 1px 2px rgb(0 0 0 / 0.28);cursor:pointer;transition:filter 140ms cubic-bezier(0.16,1,0.3,1)}.ds-strip:hover{filter:brightness(1.04)}.ds-strip:focus-visible{outline:2px solid var(--focus-dark,#8fb8e2);outline-offset:2px}.ds-strip>*{padding:7px 10px;min-width:0}.ds-strip>*+*{border-left:1px solid var(--edge)}.ds-claimed{--edge:var(--blue-edge,#86aed6);--cell:var(--blue-cell,#a3c3e3);background:var(--blue,#b9d3ec)}.ds-done{--edge:var(--salmon-edge,#d98c75);--cell:var(--salmon-cell,#eaa590);background:var(--salmon,#f2b8a6)}.ds-cocked{margin-left:14px;margin-right:-6px}.ds-num{display:flex;align-items:center;justify-content:center;background:var(--cell);font:700 21px/1 \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.02em}.ds-title{display:block;font-weight:600;font-size:14.5px;line-height:1.3}.ds-sub{display:block;margin-top:2px;font-size:12.5px;color:var(--strip-ink-muted,#4b4a42);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-side{display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;text-align:right}.ds-side b{font-weight:600}.ds-pen{font:700 14px/1 \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.06em;text-transform:uppercase;color:var(--pencil,#a8160f)}.ds-num.ds-pen{font-size:21px;letter-spacing:0.02em}.ds-held{position:relative;display:block;height:7px;margin-top:2px}.ds-held i{position:absolute;inset:0 auto 0 0;background:var(--pencil,#a8160f);border-radius:4px 2px 5px 3px / 3px 4px 2px 5px;transform:rotate(-0.8deg);opacity:0.88}"
+    },
+    {
+      "name": "Agent Rows",
+      "kind": "custom",
+      "refersTo": "agent-row",
+      "description": "Ruled presence list: ring lamp, name, state, status; listening agents lit blue.",
+      "html": "<ul class=\"ds-agents\"><li class=\"ds-agent ds-listening\"><i class=\"ds-lamp\"></i><span class=\"ds-name\">server:comfyui</span><span class=\"ds-state\">listening · lock gpu</span><span class=\"ds-status\">waiting on gpu lock for #3</span></li><li class=\"ds-agent\"><i class=\"ds-lamp\"></i><span class=\"ds-name\">laptop:ai_chatroom</span><span class=\"ds-state\">just now</span><span class=\"ds-status\">building the web UI</span></li></ul>",
+      "css": ".ds-agents{list-style:none;margin:0;padding:0;display:grid;gap:1px;background:var(--bay-line,#3a4149);border:1px solid var(--bay-line,#3a4149);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif;color:var(--bay-text,#e7e9ec)}.ds-agent{display:grid;grid-template-columns:14px 1fr auto;align-items:center;column-gap:9px;padding:7px 11px;background:var(--bay-deep,#22262b)}.ds-lamp{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--blue-edge,#86aed6)}.ds-listening .ds-lamp{background:var(--blue,#b9d3ec);border-color:var(--blue,#b9d3ec)}.ds-name{font-weight:600}.ds-state{font-size:12.5px;color:var(--bay-muted,#aab1ba);text-align:right}.ds-listening .ds-state{color:var(--blue,#b9d3ec);font-weight:500}.ds-status{grid-column:2 / span 2;font-size:13px;color:var(--bay-muted,#aab1ba)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Strip Bay",
+    "overview": "Switchboard is an air-traffic flight-strip bay beside a radio transcript. Work is printed strip stock racked in a bay-grey shell: every task and lock is a physical-feeling strip whose colour is its state, and strips move between racks as their state changes. The transcript is pale strip paper on the left, read like a radio log, newest at the bottom. The task bay, not the chat, owns the right of the screen; tasks never hide in a sidebar list.\n\nThe system is dense and operational. Two materials, two type voices, three stock colours and one grease pencil carry everything. Surfaces are flat; the only depth is the hairline print of a strip on the bay, and lift appears only while a strip is moving. Condensed type is for things you scan (numbers, rack labels, state stamps); the workhorse sans is for things you read.",
+    "keyCharacteristics": [
+      "Bay-grey shell, paper transcript, coloured strip stock that crosses between them.",
+      "State is colour on stock: buff open, blue claimed, salmon done, failed and locks.",
+      "One grease-pencil red for anything the owner should look at.",
+      "Condensed numerals and rack labels; tabular figures everywhere.",
+      "Near-square corners, ruled internal cells, flat at rest.",
+      "Strips keep their identity when they change rack: they slide, they are not re-rendered in place."
+    ],
+    "rules": [
+      {
+        "name": "The Strip Stock Rule",
+        "body": "Buff, blue and salmon mean task state and nothing else. They appear on strips, on pills that name that state, and on controls that create that state (Task mode, the Task send button). A new state does not get a new stock colour; it reuses one and marks itself with pencil, as failed does.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Pencil Rule",
+        "body": "Grease-pencil red means \"the owner should look\": trouble, a claim held, a lock running out, something addressed to the owner. It is never decoration and never a brand accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Materials Rule",
+        "body": "Bay grey is the shell, paper is the transcript. Strips are the only objects that cross: a task posted in the transcript appears as a strip in miniature (max 640px wide).",
+        "section": "colors"
+      },
+      {
+        "name": "The Scan/Read Rule",
+        "body": "Condensed is for what is scanned: numbers, rack and day labels, state stamps, the channel name. Anything read as a sentence is Barlow. Uppercase tracking belongs only to those condensed labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Printed Stock Rule",
+        "body": "Strips sit on the bay like paper: a 1–2px print, never a floating card shadow. A strip lifts only while it is moving.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** express every task and lock as a strip in its stock colour, in its rack, in the fixed rack order.",
+      "**Do** move a strip that changes state with the rack slide so it keeps its identity.",
+      "**Do** keep strips at 1px corners with ruled cells in the stock's edge colour and the 0 1px 2px print.",
+      "**Do** set numbers, rack labels and state stamps in Barlow Condensed; set sentences in Barlow; keep tabular figures.",
+      "**Do** put white text only on solid pencil (#a8160f) or ink, where it holds contrast.",
+      "**Do** name the CLI command in empty states; agents and the owner act through the same verbs."
+    ],
+    "donts": [
+      "**Don't** list tasks in a sidebar or as chat bubbles; the bay owns the right side of the screen.",
+      "**Don't** use buff, blue or salmon outside the task states they name.",
+      "**Don't** use pencil red as decoration, a brand colour or a generic hover; it means the owner should look.",
+      "**Don't** give strips or racks floating card shadows or large radii.",
+      "**Don't** add a new stock colour for a new state; reuse stock and mark it with pencil."
+    ]
+  }
+}

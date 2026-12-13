@@ -28,17 +28,29 @@ export function isListening(a) {
   return a.listening && (!a.listening_until || a.listening_until > now());
 }
 
+/** Blocked waiting for a lock: busy, not reachable. */
+function isWaitingOnLock(a) {
+  return isListening(a) && (a.listening_on || "").startsWith("lock ");
+}
+
 function agentRank(a) {
+  if (isWaitingOnLock(a)) return 1;
   if (isListening(a)) return 0;
   return now() - a.last_seen < state.onlineWindow ? 1 : 2;
+}
+
+function agentStateText(a, rank) {
+  if (isWaitingOnLock(a)) return `waiting · ${a.listening_on}`;
+  if (rank === 0) return `listening · ${a.listening_on}`;
+  return `${duration(now() - a.last_seen)} ago`.replace("now ago", "just now");
 }
 
 function agentNode(a) {
   const rank = agentRank(a);
   const cls = ["agent", ["listening", "online", "offline"][rank]];
   if (rank === 0) cls.push("online");
-  const stateText =
-    rank === 0 ? `listening · ${a.listening_on}` : `${duration(now() - a.last_seen)} ago`.replace("now ago", "just now");
+  if (isWaitingOnLock(a)) cls.push("waiting");
+  const stateText = agentStateText(a, rank);
   return h(
     "li",
     { class: cls.join(" "), title: rank === 0 ? "Blocked in sb wait: reachable right now" : null },
@@ -81,9 +93,9 @@ function waitingNote(name) {
   return h("span", { class: "pen" }, `waiting · ${agent.listening_on}`);
 }
 
+/** Pushed out of line: only strips the owner should act on or look at now. */
 function needsOwner(task) {
   const t = task.task;
-  if (t.status === "failed") return true;
   if (t.status === "open" && t.assignee === state.me) return true;
   return t.status === "claimed" && Boolean(waitingNote(t.claimed_by));
 }
