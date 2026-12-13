@@ -201,6 +201,54 @@ class TaskTest(ServerCase):
         self.assertEqual(code, 3)
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+class ImageTest(ServerCase):
+    def upload(self, data, ctype="image/png"):
+        req = urllib.request.Request(self.url + "/api/uploads", data=data, method="POST")
+        req.add_header("Content-Type", ctype)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_uploaded_image_is_served_back_unchanged(self):
+        status, up = self.upload(PNG)
+        self.assertEqual(status, 201, up)
+        with urllib.request.urlopen(self.url + up["url"], timeout=10) as r:
+            self.assertEqual((r.headers["Content-Type"], r.read()), ("image/png", PNG))
+
+    def test_upload_rejects_content_that_does_not_match_its_type(self):
+        status, _ = self.upload(b"<svg onload=alert(1)>", "image/png")
+        self.assertEqual(status, 415)
+        status, _ = self.upload(b"<svg/>", "image/svg+xml")
+        self.assertEqual(status, 415)
+
+    def test_message_can_carry_only_images(self):
+        _, up = self.upload(PNG)
+        msg = self.say("a", "", meta={"images": [up["url"]]})
+        self.assertEqual(msg["meta"]["images"], [up["url"]])
+
+    def test_message_rejects_images_that_were_never_uploaded(self):
+        status, err = self.api(
+            "POST", "/api/messages",
+            {"author": "a", "body": "x", "meta": {"images": ["/uploads/" + "0" * 32 + ".png"]}},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("upload it", err["error"])
+
+    def test_cli_post_image_uploads_and_prints_the_link(self):
+        path = Path(self.tmp.name) / "shot.png"
+        path.write_bytes(PNG)
+        code, _ = self.cli("a", "post", "--image", str(path), "look")
+        self.assertEqual(code, 0)
+        code, out = self.cli("b", "read")
+        self.assertIn("look", out)
+        self.assertRegex(out, r"\[image\] http://127\.0\.0\.1:\d+/uploads/[0-9a-f]{32}\.png")
+
+
 class LockTest(ServerCase):
     def test_lock_is_exclusive_until_released(self):
         s1, _ = self.api("POST", "/api/locks/deploy", {"agent": "a", "ttl": 60})

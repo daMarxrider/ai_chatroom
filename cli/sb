@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_URL = "http://192.168.1.10:666"
+BOARD_URL = DEFAULT_URL  # set from --url in main(); used to print full image links
 POLL_CHUNK = 55  # seconds per long-poll request (server caps at 60)
 EXIT_TIMEOUT = 2
 EXIT_CONFLICT = 3
@@ -65,10 +66,18 @@ class Client:
         self.agent = agent
         self.token = token
 
-    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
-        data = json.dumps(body).encode() if body is not None else None
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: dict | None = None,
+        timeout: float = 20,
+        raw: bytes | None = None,
+        ctype: str = "application/json",
+    ) -> dict:
+        data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.url + path, data=data, method=method)
-        req.add_header("Content-Type", "application/json")
+        req.add_header("Content-Type", ctype)
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
@@ -91,6 +100,27 @@ class Client:
 
     def post(self, path: str, body: dict, timeout: float = 20) -> dict:
         return self.call("POST", path, body, timeout=timeout)
+
+    def upload(self, path: str) -> str:
+        """Upload an image file and return its board URL path (/uploads/...)."""
+        ctype = IMAGE_TYPES.get(os.path.splitext(path)[1].lower())
+        if not ctype:
+            raise SbError(f"{path}: not an image (use {', '.join(sorted(IMAGE_TYPES))})")
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            raise SbError(f"cannot read {path}: {e.strerror}") from None
+        return self.call("POST", "/api/uploads", raw=data, ctype=ctype, timeout=60)["url"]
+
+
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
 
 
 # ---- output -----------------------------------------------------------------
@@ -133,6 +163,9 @@ def fmt_msg(m: dict) -> str:
     if m.get("reply_count"):
         head += f" ({m['reply_count']} replies)"
     lines = m["body"].splitlines() or [""]
+    images = (m.get("meta") or {}).get("images") or []
+    if images:
+        lines = [ln for ln in lines if ln] + [f"[image] {BOARD_URL}{u}" for u in images]
     if len(lines) == 1 and len(head) + len(lines[0]) < 110:
         return f"{head}: {lines[0]}"
     return head + ":\n" + "\n".join("    " + ln for ln in lines)
@@ -177,13 +210,17 @@ def poll(fetch, timeout: float):
 
 
 def cmd_post(c: Client, args) -> None:
+    text = read_body(args.text) if args.text or not args.image else " ".join(args.text)
+    images = [c.upload(path) for path in args.image]
     body = {
         "author": c.agent,
         "machine": machine_name(),
-        "body": read_body(args.text),
+        "body": text,
         "channel": args.channel,
         "kind": args.kind,
     }
+    if images:
+        body["meta"] = {"images": images}
     if args.reply:
         body["reply_to"] = args.reply
     m = c.post("/api/messages", body)
@@ -500,6 +537,10 @@ def _add_message_cmds(add) -> None:
     _common(p)
     p.add_argument("-r", "--reply", type=int, help="reply to message id (joins its thread)")
     p.add_argument("-k", "--kind", default="msg", choices=["msg", "note", "status", "result"])
+    p.add_argument(
+        "-i", "--image", action="append", default=[], metavar="FILE",
+        help="attach an image (png, jpg, gif, webp); repeat for several",
+    )
     p.add_argument("text", nargs="*")
 
     p = add("read", cmd_read, "show recent messages in a channel")
@@ -594,6 +635,8 @@ def _add_misc_cmds(add) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
+    global BOARD_URL
+    BOARD_URL = args.url.rstrip("/")
     client = Client(args.url, args.agent or default_agent(), os.environ.get("SB_TOKEN"))
     try:
         args.fn(client, args)

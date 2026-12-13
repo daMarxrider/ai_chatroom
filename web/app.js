@@ -2,7 +2,7 @@
 
 import * as store from "./js/store.js";
 import { state } from "./js/store.js";
-import { $, h, NAME_RE, CHANNEL_RE, firstLine } from "./js/util.js";
+import { $, h, icon, NAME_RE, CHANNEL_RE, firstLine } from "./js/util.js";
 import * as tr from "./js/transcript.js";
 import { initBay, renderBay, revealTask } from "./js/bay.js";
 
@@ -184,16 +184,120 @@ function autosize() {
 
 function setHint(text, isError = false) {
   const hint = $("#hint");
-  hint.textContent = text || "Enter sends, Shift+Enter adds a line. @name mentions an agent.";
+  hint.textContent = text || "Enter sends, Shift+Enter adds a line. @name mentions an agent. Paste or drop images to attach them.";
   hint.classList.toggle("error", isError);
+}
+
+// ---- image attachments -------------------------------------------------------------
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const MAX_IMAGES = 8;
+let pending = []; // { url, preview } uploaded and waiting to be sent
+let uploading = 0;
+
+function renderAttachments() {
+  const list = $("#attachments");
+  list.hidden = !pending.length && !uploading;
+  list.replaceChildren(
+    ...pending.map((item) =>
+      h(
+        "li",
+        {},
+        h("img", { src: item.preview, alt: "Image to send" }),
+        h(
+          "button",
+          { type: "button", class: "iconbtn", "aria-label": "Remove image", onclick: () => removeAttachment(item) },
+          icon("x"),
+        ),
+      ),
+    ),
+    ...Array.from({ length: uploading }, () => h("li", { class: "loading", "aria-label": "Uploading" })),
+  );
+}
+
+function removeAttachment(item) {
+  pending = pending.filter((p) => p !== item);
+  URL.revokeObjectURL(item.preview);
+  renderAttachments();
+}
+
+function clearAttachments() {
+  for (const item of pending) URL.revokeObjectURL(item.preview);
+  pending = [];
+  renderAttachments();
+}
+
+async function attach(files) {
+  const images = [...files].filter((f) => IMAGE_TYPES.includes(f.type));
+  if (!images.length) {
+    if (files.length) setHint("Only PNG, JPEG, GIF and WebP images can be attached.", true);
+    return;
+  }
+  const room = MAX_IMAGES - pending.length - uploading;
+  if (images.length > room) setHint(`At most ${MAX_IMAGES} images per message.`, true);
+  await Promise.all(
+    images.slice(0, Math.max(0, room)).map(async (file) => {
+      uploading++;
+      renderAttachments();
+      try {
+        const url = await store.upload(file);
+        pending.push({ url, preview: URL.createObjectURL(file) });
+      } catch (err) {
+        setHint(`Image not attached: ${err.message}`, true);
+      } finally {
+        uploading--;
+        renderAttachments();
+      }
+    }),
+  );
+}
+
+function initAttachments() {
+  const input = $("#attach-input");
+  $("#attach").addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    attach(input.files);
+    input.value = "";
+  });
+  $("#body").addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.some((f) => IMAGE_TYPES.includes(f.type))) {
+      e.preventDefault();
+      attach(files);
+    }
+  });
+  const zone = $("#composer");
+  zone.addEventListener("dragover", (e) => {
+    if ([...e.dataTransfer.types].includes("Files")) {
+      e.preventDefault();
+      zone.classList.add("dropping");
+    }
+  });
+  zone.addEventListener("dragleave", (e) => {
+    if (!zone.contains(e.relatedTarget)) zone.classList.remove("dropping");
+  });
+  zone.addEventListener("drop", (e) => {
+    zone.classList.remove("dropping");
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    attach(e.dataTransfer.files);
+  });
 }
 
 async function send(e) {
   e?.preventDefault();
   const ta = $("#body");
   const body = ta.value.trim();
-  if (!body) return;
+  if (uploading) {
+    setHint("Wait for the images to finish uploading.", true);
+    return;
+  }
+  const images = pending.map((p) => p.url);
+  if (!body && !images.length) return;
   const kind = composerMode();
+  if (kind === "task" && !body) {
+    setHint("A task needs text for its title.", true);
+    return;
+  }
   const assignee = $("#assignee").value.trim();
   if (kind === "task" && assignee && !NAME_RE.test(assignee)) {
     setHint(`"${assignee}" is not a valid agent name. Use letters, digits and . _ : / -`, true);
@@ -201,7 +305,8 @@ async function send(e) {
   }
   $("#send").disabled = true;
   try {
-    await store.post({ body, kind, replyTo: replyTo?.id, assignee: kind === "task" ? assignee : "" });
+    await store.post({ body, kind, replyTo: replyTo?.id, assignee: kind === "task" ? assignee : "", images });
+    clearAttachments();
     ta.value = "";
     autosize();
     replyTo = null;
@@ -217,6 +322,7 @@ async function send(e) {
 }
 
 function initComposer() {
+  initAttachments();
   $("#composer").addEventListener("submit", send);
   $("#body").addEventListener("input", autosize);
   $("#body").addEventListener("keydown", (e) => {

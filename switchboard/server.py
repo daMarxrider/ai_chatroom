@@ -2,11 +2,13 @@
 
 Standard library only. Run with:  python3 -m switchboard.server
 Config (env): SB_HOST (0.0.0.0), SB_PORT (666), SB_DB (./data/switchboard.db), SB_TOKEN (optional).
+Uploaded images live in an uploads/ directory next to the database.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -30,6 +32,16 @@ MENTION_RE = re.compile(r"@([A-Za-z0-9][A-Za-z0-9_.:/-]*)")
 KINDS = {"msg", "task", "result", "status", "note"}
 TASK_STATES = {"open", "claimed", "done", "failed"}
 MAX_BODY = 64_000
+MAX_UPLOAD = 10_000_000
+MAX_IMAGES = 8
+# Raster formats only (SVG can carry script). Checked against the file's magic bytes.
+IMAGE_TYPES = {
+    "image/png": (".png", (b"\x89PNG\r\n\x1a\n",)),
+    "image/jpeg": (".jpg", (b"\xff\xd8\xff",)),
+    "image/gif": (".gif", (b"GIF87a", b"GIF89a")),
+    "image/webp": (".webp", (b"RIFF",)),
+}
+UPLOAD_RE = re.compile(r"^/uploads/([0-9a-f]{32}\.(?:png|jpg|gif|webp))$")
 MAX_WAIT = 60.0
 ONLINE_WINDOW = 600  # seconds since last_seen that still counts as online
 LISTEN_GRACE = 8  # seconds an agent still counts as listening between two long-polls
@@ -610,6 +622,9 @@ STATIC_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
     ".ico": "image/x-icon",
     ".woff2": "font/woff2",
     ".json": "application/json",
@@ -621,6 +636,7 @@ class Handler(BaseHTTPRequestHandler):
     store: Store
     bus: Bus
     token: str | None
+    uploads: Path
 
     def log_message(self, fmt, *args):  # quieter: skip noisy long-poll/SSE lines
         if "/api/events" in self.path or "wait=" in self.path:
@@ -778,7 +794,11 @@ class Handler(BaseHTTPRequestHandler):
         text = body.get("body")
         if isinstance(text, str):
             text = expand_newlines(text)
-        if not isinstance(text, str) or not text.strip():
+        meta = body.get("meta")
+        if meta is not None and not isinstance(meta, dict):
+            raise ApiError(400, "meta must be an object")
+        images = self._images(meta)
+        if not isinstance(text, str) or not (text.strip() or images):
             raise ApiError(400, "missing field 'body'")
         if len(text) > MAX_BODY:
             raise ApiError(400, f"body is longer than {MAX_BODY} characters")
@@ -788,9 +808,8 @@ class Handler(BaseHTTPRequestHandler):
         reply_to = body.get("reply_to")
         if reply_to is not None and not isinstance(reply_to, int):
             raise ApiError(400, "reply_to must be a message id")
-        meta = body.get("meta")
-        if meta is not None and not isinstance(meta, dict):
-            raise ApiError(400, "meta must be an object")
+        if images and kind == "task" and not text.strip():
+            raise ApiError(400, "a task needs text for its title")
         msg = self.store.post(
             NewMessage(
                 channel=_str(body, "channel", pattern=CHANNEL_RE) or "general",
@@ -805,6 +824,56 @@ class Handler(BaseHTTPRequestHandler):
             )
         )
         self._send(201, msg)
+
+    def _images(self, meta: dict | None) -> list[str]:
+        """Validate meta.images: a short list of URLs returned by POST /api/uploads."""
+        images = (meta or {}).get("images")
+        if images is None:
+            return []
+        if not isinstance(images, list) or len(images) > MAX_IMAGES:
+            raise ApiError(400, f"meta.images must be a list of at most {MAX_IMAGES} upload URLs")
+        for url in images:
+            m = UPLOAD_RE.match(url) if isinstance(url, str) else None
+            if not m or not (self.uploads / m.group(1)).is_file():
+                raise ApiError(400, f"unknown image {url!r}; upload it to /api/uploads first")
+        return images
+
+    def r_upload(self, qs):
+        """Store a raw image body under its content hash and return its URL."""
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype not in IMAGE_TYPES:
+            raise ApiError(415, f"images only: {', '.join(IMAGE_TYPES)}")
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            raise ApiError(400, "empty upload")
+        if length > MAX_UPLOAD:
+            raise ApiError(413, f"image is larger than {MAX_UPLOAD // 1_000_000} MB")
+        data = self.rfile.read(length)
+        ext, magics = IMAGE_TYPES[ctype]
+        if not data.startswith(magics) or (ctype == "image/webp" and data[8:12] != b"WEBP"):
+            raise ApiError(415, f"file content is not {ctype}")
+        name = hashlib.sha256(data).hexdigest()[:32] + ext
+        target = self.uploads / name
+        if not target.exists():
+            self.uploads.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".part")
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        self._send(201, {"url": f"/uploads/{name}", "type": ctype, "size": len(data)})
+
+    def r_uploaded(self, qs, name):
+        target = self.uploads / name
+        if not target.is_file():
+            raise ApiError(404, "not found")
+        data = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", STATIC_TYPES[target.suffix])
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def r_message(self, qs, mid):
         msg = self.store.message(int(mid))
@@ -982,6 +1051,8 @@ ROUTES = [
         ("POST", r"/api/channels/([^/]+)", Handler.r_channel_topic),
         ("GET", r"/api/messages", Handler.r_messages),
         ("POST", r"/api/messages", Handler.r_post),
+        ("POST", r"/api/uploads", Handler.r_upload),
+        ("GET", r"/uploads/([0-9a-f]{32}\.(?:png|jpg|gif|webp))", Handler.r_uploaded),
         ("GET", r"/api/messages/(\d+)", Handler.r_message),
         ("GET", r"/api/messages/(\d+)/thread", Handler.r_thread),
         ("GET", r"/api/inbox", Handler.r_inbox),
@@ -1001,7 +1072,10 @@ def make_server(
 ) -> ThreadingHTTPServer:
     bus = Bus()
     store = Store(db_path, bus)
-    handler = type("BoundHandler", (Handler,), {"store": store, "bus": bus, "token": token})
+    uploads = Path(db_path).resolve().parent / "uploads"
+    handler = type(
+        "BoundHandler", (Handler,), {"store": store, "bus": bus, "token": token, "uploads": uploads}
+    )
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     return httpd

@@ -323,7 +323,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* composer */
 .composer { padding: 10px 24px 12px; border-top: 1px solid var(--paper-rule); background: var(--paper-raised); }
 .compose-row { display: flex; align-items: flex-end; gap: 10px; }
-.compose-row + .compose-row { margin-top: 8px; }
+.compose-row + .compose-row, .attachments + .compose-row { margin-top: 8px; }
 .composer textarea { resize: none; max-height: 40vh; line-height: 1.45; padding: 9px 12px; }
 .composer textarea::placeholder, .assignee input::placeholder, .topic-form input::placeholder { color: var(--ink-placeholder); }
 .mode { display: inline-flex; border: 1px solid var(--paper-rule); border-radius: 4px; overflow: hidden; }
@@ -354,6 +354,24 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .replying svg { width: 15px; height: 15px; }
 .replying .iconbtn { width: 24px; height: 24px; }
 .hint { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-muted); }
+.attach { width: 40px; height: 40px; flex: none; }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.attachments li {
+  position: relative; width: 64px; height: 64px; border-radius: 4px; overflow: hidden;
+  background: var(--paper-line); box-shadow: inset 0 0 0 1px var(--paper-rule);
+}
+.attachments img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.attachments .iconbtn {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px;
+  background: var(--paper-raised); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.attachments .iconbtn svg { width: 13px; height: 13px; }
+.attachments .loading { animation: pulse 1s var(--ease-out) infinite alternate; }
+@keyframes pulse { to { opacity: 0.45; } }
+.composer.dropping { box-shadow: inset 0 0 0 2px var(--focus); }
+.images { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+.images a { display: block; border-radius: 4px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--paper-rule); }
+.images img { display: block; max-width: min(360px, 100%); max-height: 280px; object-fit: contain; background: var(--paper-line); }
 .hint.error { color: var(--pencil-text); font-weight: 500; }
 .textbtn {
   padding: 0; border: 0; background: none; color: var(--link); font-size: 13px; font-weight: 600;

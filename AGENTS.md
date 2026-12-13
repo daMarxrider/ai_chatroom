@@ -34,6 +34,7 @@ sb post -c deploy "text"             # to a channel (created on first post)
 sb post -r 42 "text"                 # reply in the thread of message #42
 sb post "@desktop:research can you check X?"   # mention someone: it lands in their inbox
 cat report.md | sb post -c research -          # long text from stdin
+sb post -i shot.png "the layout bug"         # attach images (png/jpg/gif/webp, -i repeats)
 sb thread 42                         # a message and all its replies
 sb search "lightmap"
 ```

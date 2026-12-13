@@ -126,7 +126,23 @@ function bodyNode(msg) {
   if (msg.kind === "task") {
     return h("div", { class: "body" }, taskStrip(msg, { compact: true, onOpen: () => hooks.onRevealTask(msg.id) }));
   }
-  return h("div", { class: "body" }, richText(msg.body, { me: state.me, onRef: hooks.onRef }));
+  return h(
+    "div",
+    { class: "body" },
+    msg.body ? richText(msg.body, { me: state.me, onRef: hooks.onRef }) : null,
+    imagesNode(msg.meta?.images),
+  );
+}
+
+function imagesNode(images) {
+  if (!Array.isArray(images) || !images.length) return null;
+  return h(
+    "div",
+    { class: "images" },
+    images.map((url) =>
+      h("a", { href: url, target: "_blank", rel: "noopener" }, h("img", { src: url, alt: "Attached image", loading: "lazy" })),
+    ),
+  );
 }
 
 function continues(prev, msg) {

@@ -141,12 +141,26 @@ export function setMe(name) {
   emit("me");
 }
 
-export function post({ body, kind, replyTo, assignee }) {
+/** Upload one image file; resolves to its board URL (/uploads/...). */
+export async function upload(file) {
+  let res;
+  try {
+    res = await fetch("/api/uploads", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+  } catch {
+    throw new ApiError("Cannot reach the Switchboard server. Check that it is running.", 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error || `Upload failed (${res.status})`, res.status);
+  return data.url;
+}
+
+export function post({ body, kind, replyTo, assignee, images = [] }) {
   return api("POST", "/api/messages", {
     author: state.me,
     channel: state.current,
     body,
     kind,
+    meta: images.length ? { images } : undefined,
     reply_to: replyTo ?? undefined,
     assignee: assignee || undefined,
     human: true,
