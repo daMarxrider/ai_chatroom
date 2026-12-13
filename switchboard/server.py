@@ -130,8 +130,14 @@ class Bus:
             return self.seq
 
     def since(self, after: int) -> tuple[list[tuple[int, str, dict]], bool]:
-        """Events after `after`, and whether the log still reaches back that far."""
+        """Events after `after`, and whether the log still reaches back that far.
+
+        An id beyond the current sequence comes from before a server restart (the log is
+        in-memory and restarts at 0), so the caller missed an unknown amount: incomplete.
+        """
         with self.cond:
+            if after > self.seq:
+                return [], False
             complete = not self.events or self.events[0][0] <= after + 1 or after >= self.seq
             return [e for e in self.events if e[0] > after], complete
 
@@ -1020,7 +1026,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"retry: 2000\n\n")
             self.wfile.flush()
             while True:
-                self.bus.wait(last, 15)
+                if last <= self.bus.current():  # a pre-restart id resyncs right away below
+                    self.bus.wait(last, 15)
                 events, complete = self.bus.since(last)
                 if not complete:
                     self.wfile.write(

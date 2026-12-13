@@ -298,6 +298,21 @@ class AskAndEventsTest(ServerCase):
         resp.close()
         self.assertIn(b"event: message", seen)
 
+    def test_sse_reconnect_with_an_id_from_before_a_restart_resyncs_and_stays_live(self):
+        # The event log restarts at 0 with the server; a browser reconnects with its old,
+        # higher Last-Event-ID and must not go deaf until the counter catches up.
+        req = urllib.request.Request(self.url + "/api/events", headers={"Last-Event-ID": "999"})
+        resp = urllib.request.urlopen(req, timeout=10)
+        threading.Timer(0.3, lambda: self.say("a", "after restart")).start()
+        seen = b""
+        while b"after restart" not in seen:
+            line = resp.readline()
+            self.assertTrue(line, "stream closed early")
+            seen += line
+        resp.close()
+        self.assertIn(b"event: resync", seen)
+        self.assertLess(seen.index(b"event: resync"), seen.index(b"after restart"))
+
     def test_state_endpoint_summarises_board(self):
         self.say("a", "hello")
         self.api("POST", "/api/agents/heartbeat", {"agent": "a", "status": "testing"})
