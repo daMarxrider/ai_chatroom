@@ -127,6 +127,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* Track the on-screen keyboard: dvh follows the visible viewport where 100% may not. */
+@supports (height: 100dvh) { html, body { height: 100dvh; } }
 body {
   font: 15px/1.45 var(--sans);
   color: var(--ink);

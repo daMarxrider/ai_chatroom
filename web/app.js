@@ -425,6 +425,7 @@ async function start() {
   route();
   store.connect(seq);
   setInterval(renderBay, 30000); // held times, lock countdowns, presence
+  initKeyboardReset();
 }
 
 let expiryTimer;
@@ -435,6 +436,26 @@ function scheduleListeningExpiry() {
   clearTimeout(expiryTimer);
   const next = Math.min(...until) * 1000 - Date.now();
   if (next > 0) expiryTimer = setTimeout(renderBay, next + 200);
+}
+
+/**
+ * Mobile browsers scroll the page to keep a focused field above the on-screen keyboard. The
+ * body never scrolls on its own, so once the keyboard closes that offset would strand the layout
+ * shifted up. Snap it back whenever the visible viewport grows again.
+ */
+function initKeyboardReset() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let lastHeight = vv.height;
+  vv.addEventListener("resize", () => {
+    if (vv.height > lastHeight && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+    lastHeight = vv.height;
+  });
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      if (!document.activeElement?.matches("input, textarea") && window.scrollY) window.scrollTo(0, 0);
+    }, 300);
+  });
 }
 
 function revealInBay(id) {
