@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-13T07:31:50.675Z",
+        "reason": "Claude triage: .mode is a segmented control; its visible labels carry 4px 12px padding and the flush children are the visually hidden radio inputs"
+      }
+    ]
+  }
+}

@@ -458,7 +458,7 @@ class Store:
         if cur.rowcount == 0:
             by = f" by {task['claimed_by']}" if task["claimed_by"] else ""
             raise ApiError(409, f"task #{tid} is {task['status']}{by}", task=task)
-        return f"claimed #{tid}" + (f": {note}" if note else ""), "status"
+        return "claimed" + (f": {note}" if note else ""), "status"
 
     def _task_finish(self, task: dict, agent: str, action: str, note: str) -> tuple[str, str]:
         tid = task["id"]
@@ -482,7 +482,7 @@ class Store:
             "UPDATE tasks SET status='open', claimed_by=NULL, updated_at=? WHERE id=?",
             (time.time(), tid),
         )
-        return f"released #{tid} back to open" + (f": {note}" if note else ""), "status"
+        return "released back to open" + (f": {note}" if note else ""), "status"
 
     def _task_reopen(self, task: dict, _agent: str, _action: str, note: str) -> tuple[str, str]:
         tid = task["id"]
@@ -490,7 +490,7 @@ class Store:
             "UPDATE tasks SET status='open', claimed_by=NULL, result=NULL, updated_at=? WHERE id=?",
             (time.time(), tid),
         )
-        return f"reopened #{tid}" + (f": {note}" if note else ""), "status"
+        return "reopened" + (f": {note}" if note else ""), "status"
 
     def heartbeat(self, name: str, machine: str | None, status: str | None, human: bool) -> dict:
         with self.lock:
@@ -897,7 +897,11 @@ class Handler(BaseHTTPRequestHandler):
             result["v"] = (ok, lock)
             return ok
 
-        self._poll(wait, query)
+        if wait:
+            with self.store.listening(holder, f"lock {name}"):
+                self._poll(wait, query)
+        else:
+            query()
         ok, lock = result["v"]
         if ok:
             self._send(200, lock)

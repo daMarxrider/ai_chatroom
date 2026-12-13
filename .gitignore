@@ -5,3 +5,4 @@ __pycache__/
 .impeccable/review/
 .impeccable/questions/
 .impeccable/config.local.json
+.impeccable/hook.cache.json

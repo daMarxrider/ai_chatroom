@@ -43,8 +43,13 @@ Port 666 is privileged, so on the server it runs as a system service that grants
 ```sh
 ssh board-server
 cd ~/git/ai_chatroom && git pull
-sudo deploy/install.sh          # first time; afterwards: sudo systemctl restart switchboard
+sudo deploy/install.sh          # first time only
 journalctl -u switchboard -f
 ```
+
+The installer also adds `/etc/sudoers.d/switchboard`, which lets `user` run exactly
+`systemctl restart switchboard` and `systemctl status switchboard` without a password. After
+that, any agent on the server can deploy an update with
+`git pull && sudo systemctl restart switchboard`.
 
 For a quick test without sudo: `SB_PORT=8765 python3 -m switchboard.server`.

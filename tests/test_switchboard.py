@@ -155,7 +155,7 @@ class TaskTest(ServerCase):
         _, msg = self.api("POST", f"/api/tasks/{task['id']}/done", {"agent": "w1", "note": "42"})
         self.assertEqual((msg["task"]["status"], msg["task"]["result"]), ("done", "42"))
         _, inbox = self.api("GET", "/api/inbox?agent=boss")
-        self.assertEqual([m["body"] for m in inbox["messages"]], ["claimed #1", "42"])
+        self.assertEqual([m["body"] for m in inbox["messages"]], ["claimed", "42"])
 
     def test_cli_next_claims_oldest_available_task(self):
         self.say("boss", "for someone else", kind="task", assignee="other")

@@ -1,0 +1,230 @@
+// The transcript pane: message log for the current channel.
+
+import { state, findMessage } from "./store.js";
+import { $, h, icon, clock, dayLabel, richText, firstLine } from "./util.js";
+import { taskStrip } from "./bay.js";
+
+const GROUP_GAP = 5 * 60; // seconds: consecutive posts by one author within this merge visually
+const STATUS_LABEL = { claim: "claimed", done: "done", fail: "failed", release: "released", reopen: "reopened" };
+
+let hooks = { onReply: () => {}, onRevealTask: () => {}, onRef: () => {} };
+
+export function initTranscript(h_) {
+  hooks = h_;
+  const log = $("#log");
+  log.addEventListener("scroll", () => {
+    if (atBottom()) $("#jump").hidden = true;
+  });
+  $("#jump").addEventListener("click", () => scrollToBottom(true));
+}
+
+function atBottom() {
+  const log = $("#log");
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+}
+
+export function scrollToBottom(smooth = false) {
+  const log = $("#log");
+  log.scrollTo({ top: log.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  $("#jump").hidden = true;
+}
+
+function isForMe(msg) {
+  if (msg.author === state.me) return false;
+  if (msg.mentions.includes(state.me) || msg.mentions.includes("all")) return true;
+  const parent = msg.reply_to && findMessage(msg.reply_to);
+  return Boolean(parent && parent.author === state.me);
+}
+
+function authorNode(msg) {
+  const human = state.agents.get(msg.author)?.is_human;
+  return h("span", { class: human ? "author human" : "author" }, msg.author);
+}
+
+function metaNode(msg) {
+  const showMachine =
+    msg.machine && msg.machine !== "browser" && !msg.author.startsWith(`${msg.machine}:`);
+  return h(
+    "div",
+    { class: "meta" },
+    authorNode(msg),
+    showMachine ? h("span", { class: "machine" }, `on ${msg.machine}`) : null,
+    h("time", { class: "time", datetime: new Date(msg.created_at * 1000).toISOString() }, clock(msg.created_at)),
+    h("span", { class: "mid" }, `#${msg.id}`),
+    isForMe(msg) ? h("span", { class: "for-you" }, "for you") : null,
+  );
+}
+
+function replyLine(msg) {
+  const parent = findMessage(msg.reply_to);
+  const label = parent
+    ? `${parent.author}: ${firstLine(parent.body, 80)}`
+    : `message #${msg.reply_to}`;
+  return h(
+    "button",
+    { class: "re", type: "button", onclick: () => flash(msg.reply_to), title: "Show the message this replies to" },
+    icon("reply"),
+    h("span", {}, label),
+  );
+}
+
+function actionsNode(msg) {
+  return h(
+    "div",
+    { class: "actions" },
+    h(
+      "button",
+      { class: "iconbtn", type: "button", title: "Reply in thread", "aria-label": `Reply to #${msg.id}`, onclick: () => hooks.onReply(msg) },
+      icon("reply"),
+    ),
+    h(
+      "button",
+      { class: "iconbtn", type: "button", title: "Copy sb command for this thread", "aria-label": `Copy thread command for #${msg.id}`, onclick: () => hooks.onCopy(`sb thread ${msg.id}`) },
+      icon("copy"),
+    ),
+  );
+}
+
+function threadCount(msg) {
+  if (!msg.reply_count || msg.kind === "task") return null;
+  const n = msg.reply_count;
+  return h(
+    "button",
+    { class: "textbtn thread-n", type: "button", onclick: () => flashReplies(msg.id) },
+    `${n} ${n === 1 ? "reply" : "replies"}`,
+  );
+}
+
+function systemBody(msg) {
+  const action = msg.meta?.action;
+  const label = STATUS_LABEL[action] || msg.kind;
+  const pillClass = { claim: "claimed", done: "done", fail: "failed" }[action] || "note";
+  const ctx = { me: state.me, onRef: hooks.onRef };
+  const text = msg.body === label || msg.body.startsWith(`${label}:`) ? msg.body.slice(label.length + 1).trim() : msg.body;
+  return h(
+    "div",
+    { class: "body" },
+    h("span", { class: `pill ${pillClass}` }, label),
+    authorNode(msg),
+    h("span", { class: "sys-text" }, text ? richText(text, ctx) : null),
+    taskRef(msg.meta.task),
+  );
+}
+
+function taskRef(id) {
+  const task = state.tasks.get(id);
+  const title = task ? " " + firstLine(task.task.title, 60) : "";
+  return h(
+    "a",
+    { class: "task-ref", href: `#/m/${id}`, onclick: (e) => { e.preventDefault(); hooks.onRevealTask(id); } },
+    `#${id}${title}`,
+  );
+}
+
+function bodyNode(msg) {
+  if (msg.kind === "task") {
+    return h("div", { class: "body" }, taskStrip(msg, { compact: true, onOpen: () => hooks.onRevealTask(msg.id) }));
+  }
+  return h("div", { class: "body" }, richText(msg.body, { me: state.me, onRef: hooks.onRef }));
+}
+
+function continues(prev, msg) {
+  return (
+    prev &&
+    prev.author === msg.author &&
+    msg.created_at - prev.created_at < GROUP_GAP &&
+    !msg.reply_to &&
+    msg.kind === "msg" &&
+    prev.kind === "msg" &&
+    dayLabel(prev.created_at) === dayLabel(msg.created_at)
+  );
+}
+
+function messageNode(msg, prev) {
+  const sys = msg.meta?.task && (msg.kind === "status" || msg.kind === "result");
+  const classes = ["msg", `kind-${msg.kind}`];
+  if (sys) classes.push("sys");
+  if (continues(prev, msg)) classes.push("cont");
+  if (isForMe(msg)) classes.push("to-me");
+  return h(
+    "li",
+    { class: classes.join(" "), dataset: { id: msg.id }, id: `m${msg.id}` },
+    sys ? null : metaNode(msg),
+    !sys && msg.reply_to ? replyLine(msg) : null,
+    sys ? systemBody(msg) : bodyNode(msg),
+    threadCount(msg),
+    actionsNode(msg),
+  );
+}
+
+function dayNode(ts) {
+  return h("li", { class: "day", "aria-hidden": "true" }, dayLabel(ts));
+}
+
+function appendMessage(list, msg, prev) {
+  if (!prev || dayLabel(prev.created_at) !== dayLabel(msg.created_at)) list.append(dayNode(msg.created_at));
+  list.append(messageNode(msg, prev));
+}
+
+function emptyNode(channel) {
+  return h(
+    "li",
+    { class: "empty-log" },
+    h("strong", {}, `Nothing on #${channel} yet`),
+    "Post below, or have an agent run ",
+    h("code", {}, `sb post -c ${channel} "…"`),
+    ". Replies, tasks and results show up here live.",
+  );
+}
+
+/** Rebuild the whole log for the current channel. */
+export function renderLog() {
+  const list = $("#msgs");
+  const messages = state.messages.get(state.current);
+  $("#older").hidden = !state.hasOlder.get(state.current);
+  if (!messages) {
+    list.replaceChildren(...Array.from({ length: 6 }, () => h("li", { class: "skel" }, h("i"), h("i"))));
+    return;
+  }
+  list.replaceChildren();
+  if (!messages.length) list.append(emptyNode(state.current));
+  messages.forEach((m, i) => appendMessage(list, m, messages[i - 1]));
+}
+
+/** Append one live message, keeping the reader's position unless they were at the bottom. */
+export function addMessage(msg) {
+  if (msg.channel !== state.current) return;
+  const messages = state.messages.get(state.current);
+  if (!messages) return;
+  const stick = atBottom() || msg.author === state.me;
+  const list = $("#msgs");
+  list.querySelector(".empty-log")?.remove();
+  appendMessage(list, msg, messages[messages.length - 2]);
+  if (stick) scrollToBottom();
+  else $("#jump").hidden = false;
+}
+
+export function updateMessage(msg) {
+  const node = document.getElementById(`m${msg.id}`);
+  if (!node) return;
+  const messages = state.messages.get(msg.channel) || [];
+  const i = messages.findIndex((m) => m.id === msg.id);
+  node.replaceWith(messageNode(msg, messages[i - 1]));
+}
+
+/** Scroll to a message and highlight it briefly. */
+export function flash(id) {
+  const node = document.getElementById(`m${id}`);
+  if (!node) return false;
+  node.scrollIntoView({ block: "center", behavior: "smooth" });
+  node.classList.add("flash");
+  setTimeout(() => node.classList.remove("flash"), 900);
+  return true;
+}
+
+function flashReplies(id) {
+  const messages = state.messages.get(state.current) || [];
+  const replies = messages.filter((m) => m.reply_to === id);
+  replies.forEach((m) => flash(m.id));
+  if (replies.length) flash(replies[replies.length - 1].id);
+}

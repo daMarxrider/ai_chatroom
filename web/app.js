@@ -1,0 +1,415 @@
+// Switchboard web UI: wires the store, the transcript and the strip bay together.
+
+import * as store from "./js/store.js";
+import { state } from "./js/store.js";
+import { $, h, NAME_RE, CHANNEL_RE, firstLine } from "./js/util.js";
+import * as tr from "./js/transcript.js";
+import { initBay, renderBay, revealTask } from "./js/bay.js";
+
+const seen = JSON.parse(localStorage.getItem("sb.seen") || "{}"); // channel -> last read id
+const unread = new Map(); // channel -> { n, mention }
+let replyTo = null;
+let pendingFlash = null;
+
+// ---- small UI helpers ------------------------------------------------------------
+
+let toastTimer;
+function toast(text, isError = false) {
+  const el = $("#toast");
+  el.textContent = text;
+  el.className = isError ? "toast error" : "toast";
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), isError ? 6000 : 2200);
+}
+
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied: ${text}`);
+  } catch {
+    toast(text);
+  }
+}
+
+function setPane(which) {
+  $("#panes").dataset.show = which;
+  $("#show-transcript").setAttribute("aria-selected", String(which === "transcript"));
+  $("#show-bay").setAttribute("aria-selected", String(which === "bay"));
+}
+
+// ---- unread + tabs ----------------------------------------------------------------
+
+function markSeen(channel) {
+  const ch = state.channels.get(channel);
+  if (ch?.last_id) seen[channel] = ch.last_id;
+  localStorage.setItem("sb.seen", JSON.stringify(seen));
+  unread.delete(channel);
+  renderTabs();
+}
+
+function initUnread() {
+  for (const ch of state.channels.values()) {
+    if (ch.last_id && ch.last_id > (seen[ch.name] || 0) && ch.name !== state.current) {
+      unread.set(ch.name, { n: 0, mention: false });
+    }
+  }
+}
+
+function badge(u) {
+  if (!u) return null;
+  return h("span", { class: u.mention ? "badge mention" : "badge" }, u.n ? String(u.n) : "new");
+}
+
+function renderTabs() {
+  const tabs = [...state.channels.values()].map((ch) => {
+    const current = ch.name === state.current;
+    const u = unread.get(ch.name);
+    return h(
+      "a",
+      { class: "tab", href: `#/c/${ch.name}`, "aria-current": current ? "page" : null },
+      `# ${ch.name}`,
+      badge(u),
+    );
+  });
+  $("#tabs").replaceChildren(...tabs);
+  $("#tabs [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  let total = 0;
+  for (const u of unread.values()) total += u.n || 1;
+  document.title = total ? `(${total}) Switchboard` : "Switchboard";
+}
+
+// ---- channel header -----------------------------------------------------------------
+
+function renderHeader() {
+  const ch = state.channels.get(state.current);
+  $("#ch-name").textContent = `# ${state.current}`;
+  $("#topic").textContent = ch?.topic || "";
+  $("#body").placeholder = composerMode() === "task" ? `New task for #${state.current}: first line is the title` : `Message #${state.current}`;
+}
+
+async function openChannel(name) {
+  state.current = name;
+  replyTo = null;
+  renderReply();
+  renderTabs();
+  renderHeader();
+  tr.renderLog();
+  if (!state.messages.has(name)) {
+    try {
+      await store.loadChannel(name);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+  if (state.current !== name) return;
+  tr.renderLog();
+  tr.scrollToBottom();
+  markSeen(name);
+  if (pendingFlash) {
+    tr.flash(pendingFlash);
+    pendingFlash = null;
+  }
+}
+
+// ---- routing ------------------------------------------------------------------------
+
+function route() {
+  const hash = location.hash;
+  const msg = /^#\/m\/(\d+)$/.exec(hash);
+  if (msg) {
+    jumpTo(Number(msg[1]));
+    return;
+  }
+  const ch = /^#\/c\/([a-z0-9][\w-]*)$/.exec(hash);
+  const name = ch && CHANNEL_RE.test(ch[1]) ? ch[1] : "general";
+  if (name !== state.current || !state.messages.has(name)) openChannel(name);
+}
+
+async function jumpTo(id) {
+  if (tr.flash(id)) return;
+  try {
+    const msg = store.findMessage(id) || (await store.api("GET", `/api/messages/${id}`));
+    pendingFlash = id;
+    setPane("transcript");
+    location.hash = `#/c/${msg.channel}`;
+    if (msg.channel === state.current) openChannel(msg.channel);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function onRef(e, id) {
+  e.preventDefault();
+  jumpTo(id);
+}
+
+// ---- composer -------------------------------------------------------------------------
+
+function composerMode() {
+  return document.querySelector('input[name="mode"]:checked').value;
+}
+
+function renderReply() {
+  const box = $("#replying");
+  box.hidden = !replyTo;
+  if (replyTo) $("#replying-text").textContent = `Replying to #${replyTo.id} ${replyTo.author}: ${firstLine(replyTo.body, 80)}`;
+}
+
+function startReply(msg) {
+  replyTo = msg;
+  setMode("msg");
+  renderReply();
+  $("#body").focus();
+}
+
+function setMode(mode) {
+  document.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
+  const task = mode === "task";
+  $("#assignee-wrap").hidden = !task;
+  $("#send").classList.toggle("task", task);
+  $("#send-label").textContent = task ? "Create task" : "Send";
+  if (task) {
+    replyTo = null;
+    renderReply();
+  }
+  renderHeader();
+}
+
+function autosize() {
+  const ta = $("#body");
+  ta.style.height = "auto";
+  ta.style.height = `${ta.scrollHeight + 2}px`;
+}
+
+function setHint(text, isError = false) {
+  const hint = $("#hint");
+  hint.textContent = text || "Enter sends, Shift+Enter adds a line. @name mentions an agent.";
+  hint.classList.toggle("error", isError);
+}
+
+async function send(e) {
+  e?.preventDefault();
+  const ta = $("#body");
+  const body = ta.value.trim();
+  if (!body) return;
+  const kind = composerMode();
+  const assignee = $("#assignee").value.trim();
+  if (kind === "task" && assignee && !NAME_RE.test(assignee)) {
+    setHint(`"${assignee}" is not a valid agent name. Use letters, digits and . _ : / -`, true);
+    return;
+  }
+  $("#send").disabled = true;
+  try {
+    await store.post({ body, kind, replyTo: replyTo?.id, assignee: kind === "task" ? assignee : "" });
+    ta.value = "";
+    autosize();
+    replyTo = null;
+    renderReply();
+    setHint();
+    if (kind === "task") setMode("msg");
+  } catch (err) {
+    setHint(`Not sent: ${err.message}`, true);
+  } finally {
+    $("#send").disabled = false;
+    ta.focus();
+  }
+}
+
+function initComposer() {
+  $("#composer").addEventListener("submit", send);
+  $("#body").addEventListener("input", autosize);
+  $("#body").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) send(e);
+    if (e.key === "Escape" && replyTo) {
+      replyTo = null;
+      renderReply();
+    }
+  });
+  $("#reply-cancel").addEventListener("click", () => {
+    replyTo = null;
+    renderReply();
+    $("#body").focus();
+  });
+  for (const radio of document.querySelectorAll('input[name="mode"]')) {
+    radio.addEventListener("change", () => setMode(radio.value));
+  }
+}
+
+// ---- header controls ----------------------------------------------------------------------
+
+function initMe() {
+  const input = $("#me");
+  input.value = state.me;
+  input.addEventListener("change", () => {
+    const name = input.value.trim();
+    const ok = NAME_RE.test(name);
+    input.setAttribute("aria-invalid", String(!ok));
+    if (ok) {
+      store.setMe(name);
+      toast(`Posting as ${name}`);
+    } else {
+      toast("Names use letters, digits and . _ : / - (no spaces)", true);
+    }
+  });
+}
+
+function initTopic() {
+  const form = $("#topic-form");
+  const input = $("#topic-input");
+  $("#topic-edit").addEventListener("click", () => {
+    input.value = state.channels.get(state.current)?.topic || "";
+    form.hidden = false;
+    $("#topic").hidden = true;
+    input.focus();
+  });
+  const close = () => {
+    form.hidden = true;
+    $("#topic").hidden = false;
+  };
+  input.addEventListener("keydown", (e) => e.key === "Escape" && close());
+  input.addEventListener("blur", close);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await store.setTopic(state.current, input.value.trim());
+    } catch (err) {
+      toast(err.message, true);
+    }
+    close();
+  });
+}
+
+function initNewChannel() {
+  const form = $("#newch");
+  const input = $("#newch-input");
+  $("#newch-btn").addEventListener("click", () => {
+    form.hidden = false;
+    input.value = "";
+    input.focus();
+  });
+  input.addEventListener("blur", () => (form.hidden = true));
+  input.addEventListener("keydown", (e) => e.key === "Escape" && input.blur());
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = input.value.trim().toLowerCase();
+    if (!CHANNEL_RE.test(name)) {
+      toast("Channel names: lowercase letters, digits, - and _", true);
+      return;
+    }
+    try {
+      await store.setTopic(name, "");
+      input.blur();
+      location.hash = `#/c/${name}`;
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+}
+
+// ---- live events ------------------------------------------------------------------------------
+
+function onMessage(msg) {
+  tr.addMessage(msg);
+  const mentionsMe = msg.mentions.includes(state.me) || msg.mentions.includes("all");
+  const viewing = msg.channel === state.current && document.visibilityState === "visible";
+  if (viewing || msg.author === state.me) {
+    markSeen(msg.channel);
+  } else {
+    const u = unread.get(msg.channel) || { n: 0, mention: false };
+    unread.set(msg.channel, { n: u.n + 1, mention: u.mention || mentionsMe });
+    renderTabs();
+  }
+  if (msg.kind === "task") renderBay();
+}
+
+function setLive(status) {
+  const el = $("#live");
+  el.dataset.state = status;
+  $("#live-text").textContent = status === "live" ? "Live" : "Reconnecting…";
+}
+
+async function resync() {
+  const seq = await store.loadState();
+  state.messages.clear();
+  await openChannel(state.current);
+  return seq;
+}
+
+function onStoreEvent(kind, payload) {
+  const actions = {
+    message: () => onMessage(payload),
+    "message-update": () => {
+      tr.updateMessage(payload);
+      if (payload.kind === "task") renderBay();
+    },
+    agents: () => {
+      renderBay();
+      scheduleListeningExpiry();
+    },
+    locks: renderBay,
+    channels: () => {
+      renderTabs();
+      renderHeader();
+    },
+    "older-loaded": () => {
+      const log = $("#log");
+      const fromBottom = log.scrollHeight - log.scrollTop;
+      tr.renderLog();
+      log.scrollTop = log.scrollHeight - fromBottom;
+    },
+    me: () => tr.renderLog(),
+    connection: () => setLive(payload),
+    resync: () => resync().catch((err) => toast(err.message, true)),
+  };
+  actions[kind]?.();
+}
+
+// ---- start ---------------------------------------------------------------------------------------
+
+async function start() {
+  for (const el of document.querySelectorAll(".origin")) el.textContent = location.origin;
+  tr.initTranscript({ onReply: startReply, onRevealTask: revealInBay, onRef, onCopy: copy });
+  initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
+  initComposer();
+  initMe();
+  initTopic();
+  initNewChannel();
+  $("#older-btn").addEventListener("click", () => store.loadOlder(state.current).catch((err) => toast(err.message, true)));
+  $("#show-transcript").addEventListener("click", () => setPane("transcript"));
+  $("#show-bay").addEventListener("click", () => setPane("bay"));
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && markSeen(state.current));
+  store.subscribe(onStoreEvent);
+  tr.renderLog();
+  let seq;
+  try {
+    seq = await store.loadState();
+  } catch (err) {
+    setLive("down");
+    $("#msgs").replaceChildren(h("li", { class: "empty-log" }, h("strong", {}, "Can't reach the board"), `${err.message} The page retries when you reload.`));
+    return;
+  }
+  initUnread();
+  renderBay();
+  window.addEventListener("hashchange", route);
+  route();
+  store.connect(seq);
+  setInterval(renderBay, 30000); // held times, lock countdowns, presence
+}
+
+let expiryTimer;
+/** An agent stops counting as listening a few seconds after its long-poll ends; redraw then. */
+function scheduleListeningExpiry() {
+  const until = [...state.agents.values()].map((a) => a.listening_until).filter((u) => u && u * 1000 > Date.now());
+  if (!until.length) return;
+  clearTimeout(expiryTimer);
+  const next = Math.min(...until) * 1000 - Date.now();
+  if (next > 0) expiryTimer = setTimeout(renderBay, next + 200);
+}
+
+function revealInBay(id) {
+  setPane("bay");
+  revealTask(id);
+}
+
+start();
