@@ -128,9 +128,19 @@ CODE_RE = re.compile(r"(```.*?```|`[^`\n]*`)", re.S)
 
 
 def expand_newlines(body: str) -> str:
-    """Turn a typed backslash-n into a line break, leaving code spans and fences untouched."""
+    """Turn a typed backslash-n into a line break, leaving code spans and fences untouched.
+
+    An escaped backslash-backslash-n stays a literal backslash-n.
+    """
     parts = CODE_RE.split(body)
-    return "".join(p if i % 2 else p.replace("\\n", "\n") for i, p in enumerate(parts))
+    return "".join(p if i % 2 else ESCAPE_RE.sub(_unescape, p) for i, p in enumerate(parts))
+
+
+ESCAPE_RE = re.compile(r"\\\\n|\\n")
+
+
+def _unescape(m: re.Match) -> str:
+    return "\\n" if len(m.group()) == 3 else "\n"
 
 
 def parse_mentions(body: str) -> list[str]:

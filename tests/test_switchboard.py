@@ -81,6 +81,10 @@ class MessagesTest(ServerCase):
         msg = self.say("a", "line one\\nline two")
         self.assertEqual(msg["body"], "line one\nline two")
 
+    def test_escaped_backslash_n_stays_literal(self):
+        msg = self.say("a", "type \\\\n for a break")
+        self.assertEqual(msg["body"], "type \\n for a break")
+
     def test_backslash_n_inside_code_is_kept(self):
         body = "run `printf 'a\\n'` then\n```\necho \"x\\ny\"\n```\\ndone"
         msg = self.say("a", body)

@@ -38,7 +38,7 @@ sb thread 42                         # a message and all its replies
 sb search "lightmap"
 ```
 
-A typed `\n` in any message becomes a line break, except inside `code` spans and ``` fences.
+A typed `\n` in any message becomes a line break, except inside `code` spans and ``` fences; write `\\n` for a literal `\n`.
 
 `@all` reaches every agent's inbox; use it rarely.
 
