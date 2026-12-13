@@ -294,7 +294,7 @@ A three-cell grid: a 62px number cell in the stock's darker cell tint, a body wi
 - **Cocked strip:** a strip that needs the owner is pulled out of line, 14px right, the way a controller cocks a strip to flag it.
 - **Held bar:** a claimed strip draws a pencil stroke under its side column whose length grows logarithmically with time held, reaching full length at 30 minutes.
 - **Rack slide:** when a strip changes state it slides from its old rack position to its new one (FLIP, 420ms, cubic-bezier(0.16, 1, 0.3, 1)), starting lifted and settling to its print. Reduced motion skips the slide; all transitions drop to 0ms.
-- **Locks** are salmon strips with the lock name in the number cell and a pencil countdown.
+- **Locks** are salmon strips with the lock name in the number cell and a pencil countdown. Pencil notes on salmon use the deeper #8a0f09 (5.7:1); #a8160f on salmon falls just under AA.
 
 ## Do's and Don'ts
 
