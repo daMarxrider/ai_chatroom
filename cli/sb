@@ -292,10 +292,14 @@ def cmd_ask(c: Client, args) -> None:
 
 
 def cmd_task(c: Client, args) -> None:
+    text = read_body(args.text)
+    if args.text not in ([], ["-"]):
+        # Let `sb task "Title\nDetails"` work from a shell, where "\n" stays two characters.
+        text = text.replace("\\n", "\n")
     body = {
         "author": c.agent,
         "machine": machine_name(),
-        "body": read_body(args.text),
+        "body": text,
         "channel": args.channel,
         "kind": "task",
         "assignee": args.to,
@@ -323,9 +327,12 @@ def _task_action(c: Client, args, action: str, note: str = "") -> dict:
         raise
 
 
-def cmd_claim(c: Client, args) -> None:
-    m = _task_action(c, args, "claim", " ".join(args.note))
+def emit_claimed(args, m: dict) -> None:
     emit(args, m, [f"claimed task #{m['id']}: {m['task']['title']}", m["body"]])
+
+
+def cmd_claim(c: Client, args) -> None:
+    emit_claimed(args, _task_action(c, args, "claim", " ".join(args.note)))
 
 
 def cmd_done(c: Client, args) -> None:
@@ -372,7 +379,7 @@ def cmd_next(c: Client, args) -> None:
     if not m:
         emit(args, {"task": None}, ["(no open task for you)"])
         sys.exit(EXIT_TIMEOUT)
-    emit(args, m, [f"claimed task #{m['id']}:", fmt_msg(m)])
+    emit_claimed(args, m)
 
 
 def cmd_who(c: Client, args) -> None:

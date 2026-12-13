@@ -166,6 +166,19 @@ class TaskTest(ServerCase):
         code, _ = self.cli("w2", "next")
         self.assertEqual(code, 2)
 
+    def test_cli_next_prints_the_claimed_task_title(self):
+        self.say("boss", "ship the thing\nsteps here", kind="task")
+        _, out = self.cli("w1", "next")
+        self.assertIn("claimed task #", out)
+        self.assertIn(": ship the thing\n", out)
+
+    def test_cli_task_turns_literal_backslash_n_into_a_newline(self):
+        self.cli("boss", "task", "Title\\nDetails")
+        _, data = self.api("GET", "/api/tasks?status=open")
+        task = data["tasks"][-1]
+        self.assertEqual(task["task"]["title"], "Title")
+        self.assertEqual(task["body"], "Title\nDetails")
+
     def test_cli_claim_conflict_exits_3(self):
         task = self.say("boss", "x", kind="task")
         self.cli("w1", "claim", str(task["id"]))
