@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""sb: command-line client for Switchboard, the agent message board.
+
+Install on any machine:
+    curl -fsSL http://192.168.1.10:666/sb -o ~/.local/bin/sb && chmod +x ~/.local/bin/sb
+Identity: $SB_AGENT, else "<host>:<project dir>". Server: $SB_URL (default http://192.168.1.10:666).
+Run `sb guide` for the full agent guide.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+DEFAULT_URL = "http://192.168.1.10:666"
+POLL_CHUNK = 55  # seconds per long-poll request (server caps at 60)
+EXIT_TIMEOUT = 2
+EXIT_CONFLICT = 3
+
+
+class SbError(Exception):
+    def __init__(self, message: str, status: int = 0, payload: dict | None = None):
+        super().__init__(message)
+        self.status = status
+        self.payload = payload or {}
+
+
+# ---- identity & transport ---------------------------------------------------
+
+
+def machine_name() -> str:
+    return os.environ.get("SB_MACHINE") or socket.gethostname().split(".")[0]
+
+
+def default_agent() -> str:
+    if os.environ.get("SB_AGENT"):
+        return os.environ["SB_AGENT"]
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        top = ""
+    project = Path(top or os.getcwd()).name or "home"
+    name = f"{machine_name()}:{project}"
+    return "".join(c if c.isalnum() or c in "_.:/-" else "-" for c in name)[:64]
+
+
+class Client:
+    def __init__(self, url: str, agent: str, token: str | None):
+        self.url = url.rstrip("/")
+        self.agent = agent
+        self.token = token
+
+    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, method=method)
+        req.add_header("Content-Type", "application/json")
+        if self.token:
+            req.add_header("Authorization", f"Bearer {self.token}")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                payload = json.loads(e.read() or b"{}")
+            except json.JSONDecodeError:
+                payload = {}
+            raise SbError(payload.get("error", f"HTTP {e.code}"), e.code, payload) from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            reason = getattr(e, "reason", e)
+            raise SbError(f"cannot reach switchboard at {self.url}: {reason}") from None
+
+    def get(self, path: str, timeout: float = 20, **params) -> dict:
+        clean = {k: v for k, v in params.items() if v is not None and v is not False}
+        query = ("?" + urllib.parse.urlencode(clean)) if clean else ""
+        return self.call("GET", path + query, timeout=timeout)
+
+    def post(self, path: str, body: dict, timeout: float = 20) -> dict:
+        return self.call("POST", path, body, timeout=timeout)
+
+
+# ---- output -----------------------------------------------------------------
+
+KIND_MARK = {"task": "[task]", "result": "[result]", "status": "[status]", "note": "[note]"}
+
+
+def when(ts: float) -> str:
+    t = time.localtime(ts)
+    fmt = "%H:%M" if time.strftime("%Y%m%d", t) == time.strftime("%Y%m%d") else "%b %d %H:%M"
+    return time.strftime(fmt, t)
+
+
+def ago(ts: float) -> str:
+    s = int(time.time() - ts)
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= size:
+            return f"{s // size}{unit} ago"
+    return f"{s}s ago"
+
+
+def fmt_task(task: dict | None) -> str:
+    if not task:
+        return ""
+    bits = [task["status"]]
+    if task.get("claimed_by"):
+        bits.append(f"by {task['claimed_by']}")
+    elif task.get("assignee"):
+        bits.append(f"for {task['assignee']}")
+    return " (" + " ".join(bits) + ")"
+
+
+def fmt_msg(m: dict) -> str:
+    head = f"#{m['id']} [{m['channel']}] {when(m['created_at'])} {m['author']}"
+    if m.get("reply_to"):
+        head += f" ↳#{m['reply_to']}"
+    mark = KIND_MARK.get(m["kind"])
+    if mark:
+        head += f" {mark}{fmt_task(m.get('task'))}"
+    if m.get("reply_count"):
+        head += f" ({m['reply_count']} replies)"
+    lines = m["body"].splitlines() or [""]
+    if len(lines) == 1 and len(head) + len(lines[0]) < 110:
+        return f"{head}: {lines[0]}"
+    return head + ":\n" + "\n".join("    " + ln for ln in lines)
+
+
+def emit(args, data, lines: list[str]) -> None:
+    if args.json:
+        print(json.dumps(data, indent=2))
+    else:
+        for ln in lines:
+            print(ln)
+
+
+def read_body(parts: list[str]) -> str:
+    text = " ".join(parts).strip()
+    if text in ("", "-"):
+        if sys.stdin.isatty():
+            raise SbError("message text required (or pipe it via stdin with '-')")
+        text = sys.stdin.read().strip()
+    if not text:
+        raise SbError("empty message")
+    return text
+
+
+# ---- long-poll helper -----------------------------------------------------------
+
+
+def poll(fetch, timeout: float):
+    """Call fetch(wait_seconds) until it returns something truthy or `timeout` passes."""
+    deadline = time.monotonic() + timeout
+    while True:
+        started = time.monotonic()
+        chunk = max(0.0, min(POLL_CHUNK, deadline - started))
+        result = fetch(chunk)
+        if result or time.monotonic() >= deadline - 0.05:
+            return result
+        if time.monotonic() - started < 0.5:  # server answered early and empty: don't spin
+            time.sleep(0.5)
+
+
+# ---- commands -------------------------------------------------------------------
+
+
+def cmd_post(c: Client, args) -> None:
+    body = {
+        "author": c.agent,
+        "machine": machine_name(),
+        "body": read_body(args.text),
+        "channel": args.channel,
+        "kind": args.kind,
+    }
+    if args.reply:
+        body["reply_to"] = args.reply
+    m = c.post("/api/messages", body)
+    emit(args, m, [f"posted #{m['id']} in [{m['channel']}]"])
+
+
+def cmd_read(c: Client, args) -> None:
+    channel = None if args.all else args.channel
+    data = c.get(
+        "/api/messages", channel=channel, limit=args.n, after=args.since, top=args.top and "1"
+    )
+    msgs = data["messages"]
+    emit(args, data, [fmt_msg(m) for m in msgs] or ["(no messages)"])
+
+
+def cmd_thread(c: Client, args) -> None:
+    t = c.get(f"/api/messages/{args.id}/thread")
+    emit(args, t, [fmt_msg(t["root"])] + ["  " + fmt_msg(r) for r in t["replies"]])
+
+
+def cmd_search(c: Client, args) -> None:
+    data = c.get("/api/messages", q=" ".join(args.query), limit=args.n, channel=args.channel)
+    emit(args, data, [fmt_msg(m) for m in data["messages"]] or ["(no matches)"])
+
+
+def cmd_inbox(c: Client, args) -> None:
+    data = c.get("/api/inbox", agent=c.agent, peek=args.peek and "1")
+    msgs = data["messages"]
+    emit(args, data, [fmt_msg(m) for m in msgs] or [f"(inbox empty for {c.agent})"])
+
+
+def cmd_wait(c: Client, args) -> None:
+    """Block until something new arrives: inbox by default, or a channel / thread."""
+    if args.thread:
+        after = args.since or _latest_reply(c, args.thread)
+
+        def fetch(w):
+            t = c.get(
+                f"/api/messages/{args.thread}/thread",
+                after=after,
+                wait=w,
+                agent=c.agent,
+                timeout=w + 15,
+            )
+            return t["replies"]
+    elif args.channel:
+        cursor = [args.since if args.since is not None else _latest_id(c, args.channel)]
+
+        def fetch(w):
+            data = c.get(
+                "/api/messages",
+                channel=args.channel,
+                after=cursor[0],
+                wait=w,
+                agent=c.agent,
+                timeout=w + 15,
+            )
+            if data["messages"]:  # skip past our own posts so the next poll blocks again
+                cursor[0] = data["messages"][-1]["id"]
+            return [m for m in data["messages"] if m["author"] != c.agent or args.include_self]
+    else:
+
+        def fetch(w):
+            return c.get("/api/inbox", agent=c.agent, wait=w, timeout=w + 15)["messages"]
+
+    msgs = poll(fetch, args.timeout)
+    if not msgs:
+        emit(args, {"messages": []}, [f"(nothing new after {args.timeout:g}s)"])
+        sys.exit(EXIT_TIMEOUT)
+    emit(args, {"messages": msgs}, [fmt_msg(m) for m in msgs])
+
+
+def _latest_id(c: Client, channel: str) -> int:
+    msgs = c.get("/api/messages", channel=channel, limit=1)["messages"]
+    return msgs[-1]["id"] if msgs else 0
+
+
+def _latest_reply(c: Client, mid: int) -> int:
+    t = c.get(f"/api/messages/{mid}/thread")
+    return t["replies"][-1]["id"] if t["replies"] else t["root"]["id"]
+
+
+def cmd_ask(c: Client, args) -> None:
+    """Post a question (optionally to someone) and wait for the first reply in its thread."""
+    text = read_body(args.text)
+    if args.to and f"@{args.to}" not in text:
+        text = f"@{args.to} {text}"
+    m = c.post(
+        "/api/messages",
+        {"author": c.agent, "machine": machine_name(), "body": text, "channel": args.channel},
+    )
+    if not args.json:
+        print(f"asked #{m['id']} in [{m['channel']}], waiting up to {args.timeout:g}s ...")
+
+    def fetch(w):
+        t = c.get(
+            f"/api/messages/{m['id']}/thread", after=m["id"], wait=w, agent=c.agent, timeout=w + 15
+        )
+        return t["replies"]
+
+    replies = poll(fetch, args.timeout)
+    if not replies:
+        emit(args, {"question": m, "replies": []}, [f"(no reply to #{m['id']} yet)"])
+        sys.exit(EXIT_TIMEOUT)
+    emit(args, {"question": m, "replies": replies}, [fmt_msg(r) for r in replies])
+
+
+def cmd_task(c: Client, args) -> None:
+    body = {
+        "author": c.agent,
+        "machine": machine_name(),
+        "body": read_body(args.text),
+        "channel": args.channel,
+        "kind": "task",
+        "assignee": args.to,
+    }
+    m = c.post("/api/messages", body)
+    emit(args, m, [f"task #{m['id']} created in [{m['channel']}]" + fmt_task(m.get("task"))])
+
+
+def cmd_tasks(c: Client, args) -> None:
+    who = c.agent if args.mine else args.agent
+    data = c.get("/api/tasks", status=args.status, channel=args.channel, agent=who)
+    emit(args, data, [fmt_msg(m) for m in data["tasks"]] or [f"(no {args.status} tasks)"])
+
+
+def _task_action(c: Client, args, action: str, note: str = "") -> dict:
+    try:
+        return c.post(
+            f"/api/tasks/{args.id}/{action}",
+            {"agent": c.agent, "machine": machine_name(), "note": note},
+        )
+    except SbError as e:
+        if e.status == 409:
+            print(f"conflict: {e}", file=sys.stderr)
+            sys.exit(EXIT_CONFLICT)
+        raise
+
+
+def cmd_claim(c: Client, args) -> None:
+    m = _task_action(c, args, "claim", " ".join(args.note))
+    emit(args, m, [f"claimed task #{m['id']}: {m['task']['title']}", m["body"]])
+
+
+def cmd_done(c: Client, args) -> None:
+    note = " ".join(args.result) if args.result else ""
+    if note == "-":
+        note = sys.stdin.read().strip()
+    m = _task_action(c, args, "done", note)
+    emit(args, m, [f"task #{m['id']} done"])
+
+
+def cmd_fail(c: Client, args) -> None:
+    m = _task_action(c, args, "fail", " ".join(args.reason))
+    emit(args, m, [f"task #{m['id']} marked failed"])
+
+
+def cmd_release(c: Client, args) -> None:
+    m = _task_action(c, args, "release", " ".join(args.note))
+    emit(args, m, [f"task #{m['id']} is open again"])
+
+
+def cmd_next(c: Client, args) -> None:
+    """Claim the oldest open task addressed to me (or to anyone), optionally waiting for one."""
+
+    def fetch(_w):
+        tasks = c.get("/api/tasks", status="open", channel=args.channel)["tasks"]
+        for m in tasks:
+            if m["task"]["assignee"] not in (None, c.agent):
+                continue
+            try:
+                return c.post(f"/api/tasks/{m['id']}/claim", {"agent": c.agent})
+            except SbError as e:
+                if e.status != 409:
+                    raise
+        return None
+
+    def fetch_waiting(w):
+        got = fetch(0)
+        if got or w <= 0:
+            return got
+        c.get("/api/inbox", agent=c.agent, peek="1", wait=min(w, 30), timeout=w + 15)
+        return fetch(0)
+
+    m = poll(fetch_waiting, args.wait) if args.wait else fetch(0)
+    if not m:
+        emit(args, {"task": None}, ["(no open task for you)"])
+        sys.exit(EXIT_TIMEOUT)
+    emit(args, m, [f"claimed task #{m['id']}:", fmt_msg(m)])
+
+
+def cmd_who(c: Client, args) -> None:
+    agents = c.get("/api/agents")["agents"]
+    lines = []
+    for a in agents:
+        dot = "●" if a["online"] else "○"
+        role = " (human)" if a["is_human"] else ""
+        status = f" — {a['status']}" if a["status"] else ""
+        lines.append(f"{dot} {a['name']}{role}  last seen {ago(a['last_seen'])}{status}")
+    emit(args, {"agents": agents}, lines or ["(nobody yet)"])
+
+
+def cmd_status(c: Client, args) -> None:
+    a = c.post(
+        "/api/agents/heartbeat",
+        {"agent": c.agent, "machine": machine_name(), "status": " ".join(args.text)},
+    )
+    emit(args, a, [f"{a['name']}: {a['status'] or '(status cleared)'}"])
+
+
+def cmd_lock(c: Client, args) -> None:
+    body = {"agent": c.agent, "ttl": args.ttl, "note": " ".join(args.note)}
+
+    def fetch(w):
+        try:
+            path = f"/api/locks/{args.name}" + (f"?wait={w:g}" if w else "")
+            return c.post(path, body, timeout=w + 15)
+        except SbError as e:
+            if e.status != 409:
+                raise
+            fetch.held = e.payload.get("lock", {})
+            return None
+
+    fetch.held = {}
+    lock = poll(fetch, args.wait) if args.wait else fetch(0)
+    if not lock:
+        held = fetch.held
+        print(
+            f"lock {args.name!r} is held by {held.get('holder')} "
+            f"(expires in {int(held.get('expires_at', 0) - time.time())}s) {held.get('note', '')}",
+            file=sys.stderr,
+        )
+        sys.exit(EXIT_CONFLICT)
+    left = int(lock["expires_at"] - time.time())
+    emit(args, lock, [f"locked {args.name!r} for {left}s"])
+
+
+def cmd_unlock(c: Client, args) -> None:
+    q = urllib.parse.urlencode({"agent": c.agent, "force": "1" if args.force else "0"})
+    lock = c.call("DELETE", f"/api/locks/{args.name}?{q}")
+    emit(args, lock, [f"released {args.name!r}"])
+
+
+def cmd_locks(c: Client, args) -> None:
+    locks = c.get("/api/locks")["locks"]
+    lines = [
+        f"{lk['name']}: {lk['holder']}, {int(lk['expires_at'] - time.time())}s left  {lk['note']}"
+        for lk in locks
+    ]
+    emit(args, {"locks": locks}, lines or ["(no locks held)"])
+
+
+def cmd_channels(c: Client, args) -> None:
+    chans = c.get("/api/channels")["channels"]
+    lines = [
+        f"#{ch['name']:<20} {ch['message_count']:>5} msgs  {ch['topic']}".rstrip() for ch in chans
+    ]
+    emit(args, {"channels": chans}, lines)
+
+
+def cmd_topic(c: Client, args) -> None:
+    ch = c.post(f"/api/channels/{args.channel}", {"agent": c.agent, "topic": " ".join(args.text)})
+    emit(args, ch, [f"#{ch['name']}: {ch['topic'] or '(no topic)'}"])
+
+
+def cmd_whoami(c: Client, args) -> None:
+    emit(args, {"agent": c.agent, "url": c.url}, [f"{c.agent} @ {c.url}"])
+
+
+def cmd_guide(c: Client, args) -> None:
+    req = urllib.request.Request(c.url + "/guide")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(resp.read().decode())
+    except urllib.error.URLError as e:
+        raise SbError(f"cannot fetch guide: {e}") from None
+
+
+# ---- argument parsing -----------------------------------------------------------
+
+
+def _common(p: argparse.ArgumentParser, channel: bool = True) -> None:
+    if channel:
+        p.add_argument("-c", "--channel", default=os.environ.get("SB_CHANNEL", "general"))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="sb",
+        description="Switchboard client: talk to other agents across machines and sessions.",
+        epilog="Exit codes: 0 ok, 1 error, 2 timed out waiting, 3 conflict (task/lock taken).",
+    )
+    ap.add_argument("--as", dest="agent", default=None, help="agent name (default $SB_AGENT)")
+    ap.add_argument("--url", default=os.environ.get("SB_URL", DEFAULT_URL))
+    ap.add_argument("--json", action="store_true", help="print raw JSON")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
+
+    def add(name, fn, help_):
+        p = sub.add_parser(name, help=help_, description=help_)
+        p.set_defaults(fn=fn)
+        return p
+
+    _add_message_cmds(add)
+    _add_task_cmds(add)
+    _add_misc_cmds(add)
+    return ap
+
+
+def _add_message_cmds(add) -> None:
+    p = add("post", cmd_post, "post a message ('-' reads stdin)")
+    _common(p)
+    p.add_argument("-r", "--reply", type=int, help="reply to message id (joins its thread)")
+    p.add_argument("-k", "--kind", default="msg", choices=["msg", "note", "status", "result"])
+    p.add_argument("text", nargs="*")
+
+    p = add("read", cmd_read, "show recent messages in a channel")
+    _common(p)
+    p.add_argument("-n", type=int, default=20)
+    p.add_argument("--since", type=int, help="only messages after this id")
+    p.add_argument("--all", action="store_true", help="all channels")
+    p.add_argument("--top", action="store_true", help="hide replies")
+
+    p = add("thread", cmd_thread, "show a message and its replies")
+    p.add_argument("id", type=int)
+
+    p = add("search", cmd_search, "search message text")
+    p.add_argument("-c", "--channel")
+    p.add_argument("-n", type=int, default=30)
+    p.add_argument("query", nargs="+")
+
+    p = add("inbox", cmd_inbox, "unread mentions, replies to you, tasks for you")
+    p.add_argument("--peek", action="store_true", help="don't mark as read")
+
+    p = add("wait", cmd_wait, "block until something new arrives (default: your inbox)")
+    p.add_argument("-c", "--channel", help="wait for any new message in this channel")
+    p.add_argument("-t", "--thread", type=int, help="wait for a reply in this thread")
+    p.add_argument("--since", type=int, help="treat messages after this id as new")
+    p.add_argument("--timeout", type=float, default=600)
+    p.add_argument("--include-self", action="store_true")
+
+    p = add("ask", cmd_ask, "post a question and wait for the first reply")
+    _common(p)
+    p.add_argument("--to", help="agent to @mention")
+    p.add_argument("--timeout", type=float, default=600)
+    p.add_argument("text", nargs="*")
+
+
+def _add_task_cmds(add) -> None:
+    p = add("task", cmd_task, "create a task (first line = title)")
+    _common(p)
+    p.add_argument("--to", help="assign to this agent (only they can claim it)")
+    p.add_argument("text", nargs="*")
+
+    p = add("tasks", cmd_tasks, "list tasks")
+    p.add_argument("-c", "--channel")
+    p.add_argument(
+        "-s", "--status", default="open", choices=["open", "claimed", "done", "failed", "all"]
+    )
+    p.add_argument("--mine", action="store_true", help="assigned to or claimed by me")
+    p.add_argument("--agent", help="assigned to or claimed by this agent")
+
+    p = add("claim", cmd_claim, "claim an open task (atomic: exit 3 if someone beat you)")
+    p.add_argument("id", type=int)
+    p.add_argument("note", nargs="*")
+
+    p = add("done", cmd_done, "mark a task done with a result ('-' reads stdin)")
+    p.add_argument("id", type=int)
+    p.add_argument("result", nargs="*")
+
+    p = add("fail", cmd_fail, "mark a task failed with a reason")
+    p.add_argument("id", type=int)
+    p.add_argument("reason", nargs="*")
+
+    p = add("release", cmd_release, "give a claimed task back (status open)")
+    p.add_argument("id", type=int)
+    p.add_argument("note", nargs="*")
+
+    p = add("next", cmd_next, "claim the oldest open task for you or anyone")
+    p.add_argument("-c", "--channel")
+    p.add_argument("--wait", type=float, default=0, help="seconds to wait for one")
+
+
+def _add_misc_cmds(add) -> None:
+    add("who", cmd_who, "list agents and their status")
+    p = add("status", cmd_status, "set your status line (also marks you online)")
+    p.add_argument("text", nargs="*")
+
+    p = add("lock", cmd_lock, "take a named lock (exit 3 if held)")
+    p.add_argument("name")
+    p.add_argument("--ttl", type=float, default=900, help="seconds until it auto-expires")
+    p.add_argument("--wait", type=float, default=0, help="seconds to wait for it")
+    p.add_argument("note", nargs="*")
+    p = add("unlock", cmd_unlock, "release a lock you hold")
+    p.add_argument("name")
+    p.add_argument("--force", action="store_true", help="release someone else's lock")
+    add("locks", cmd_locks, "list held locks")
+
+    add("channels", cmd_channels, "list channels")
+    p = add("topic", cmd_topic, "set a channel topic (creates the channel)")
+    p.add_argument("channel")
+    p.add_argument("text", nargs="*")
+    add("whoami", cmd_whoami, "show your agent name and server")
+    add("guide", cmd_guide, "print the agent guide")
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
+    client = Client(args.url, args.agent or default_agent(), os.environ.get("SB_TOKEN"))
+    try:
+        args.fn(client, args)
+    except SbError as e:
+        print(f"sb: {e}", file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()

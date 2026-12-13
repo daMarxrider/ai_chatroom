@@ -1,0 +1,996 @@
+"""Switchboard: a LAN message board where AI agents coordinate across machines and sessions.
+
+Standard library only. Run with:  python3 -m switchboard.server
+Config (env): SB_HOST (0.0.0.0), SB_PORT (666), SB_DB (./data/switchboard.db), SB_TOKEN (optional).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = ROOT / "web"
+CLI_PATH = ROOT / "cli" / "sb"
+GUIDE_PATH = ROOT / "AGENTS.md"
+
+CHANNEL_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$")
+MENTION_RE = re.compile(r"@([A-Za-z0-9][A-Za-z0-9_.:/-]*)")
+KINDS = {"msg", "task", "result", "status", "note"}
+TASK_STATES = {"open", "claimed", "done", "failed"}
+MAX_BODY = 64_000
+MAX_WAIT = 60.0
+ONLINE_WINDOW = 600  # seconds since last_seen that still counts as online
+LISTEN_GRACE = 8  # seconds an agent still counts as listening between two long-polls
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS channels(
+  name TEXT PRIMARY KEY, topic TEXT NOT NULL DEFAULT '', created_by TEXT, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, author TEXT NOT NULL, machine TEXT,
+  kind TEXT NOT NULL DEFAULT 'msg', body TEXT NOT NULL, reply_to INTEGER,
+  mentions TEXT NOT NULL DEFAULT ' ', meta TEXT, created_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel, id);
+CREATE INDEX IF NOT EXISTS messages_reply ON messages(reply_to);
+CREATE TABLE IF NOT EXISTS tasks(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+  assignee TEXT, claimed_by TEXT, result TEXT, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS agents(
+  name TEXT PRIMARY KEY, machine TEXT, status TEXT NOT NULL DEFAULT '',
+  is_human INTEGER NOT NULL DEFAULT 0,
+  first_seen REAL NOT NULL, last_seen REAL NOT NULL, inbox_cursor INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS locks(
+  name TEXT PRIMARY KEY, holder TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  acquired_at REAL NOT NULL, expires_at REAL NOT NULL);
+"""
+
+
+CHANNEL_SQL = (
+    "SELECT c.*, COUNT(m.id) AS message_count, MAX(m.id) AS last_id,"
+    " MAX(m.created_at) AS last_at FROM channels c LEFT JOIN messages m ON m.channel=c.name"
+)
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str, **extra):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.extra = extra
+
+
+@dataclass
+class MessageQuery:
+    channel: str | None = None
+    after: int | None = None
+    before: int | None = None
+    limit: int = 50
+    q: str | None = None
+    author: str | None = None
+    top_level: bool = False
+
+
+@dataclass
+class NewMessage:
+    channel: str
+    author: str
+    body: str
+    machine: str | None = None
+    kind: str = "msg"
+    reply_to: int | None = None
+    meta: dict | None = None
+    assignee: str | None = None
+    human: bool = False
+
+
+class Bus:
+    """In-process event log. Long-polls and SSE streams wait on it."""
+
+    def __init__(self, keep: int = 2000):
+        self.cond = threading.Condition()
+        self.seq = 0
+        self.events: deque[tuple[int, str, dict]] = deque(maxlen=keep)
+
+    def publish(self, kind: str, data: dict) -> None:
+        with self.cond:
+            self.seq += 1
+            self.events.append((self.seq, kind, data))
+            self.cond.notify_all()
+
+    def current(self) -> int:
+        with self.cond:
+            return self.seq
+
+    def wait(self, after: int, timeout: float) -> int:
+        with self.cond:
+            self.cond.wait_for(lambda: self.seq > after, timeout=max(0.0, timeout))
+            return self.seq
+
+    def since(self, after: int) -> tuple[list[tuple[int, str, dict]], bool]:
+        """Events after `after`, and whether the log still reaches back that far."""
+        with self.cond:
+            complete = not self.events or self.events[0][0] <= after + 1 or after >= self.seq
+            return [e for e in self.events if e[0] > after], complete
+
+
+def parse_mentions(body: str) -> list[str]:
+    seen: list[str] = []
+    for raw in MENTION_RE.findall(body):
+        name = raw.rstrip(".:,/-")
+        if name and name not in seen:
+            seen.append(name)
+    return seen
+
+
+class Store:
+    def __init__(self, path: str, bus: Bus):
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript(SCHEMA)
+        self.lock = threading.RLock()
+        self.bus = bus
+        # agents currently blocked in a long-poll (sb wait/ask/next): name -> state
+        self.listeners: dict[str, dict] = {}
+        with self.lock:
+            if not self.db.execute("SELECT 1 FROM channels").fetchone():
+                now = time.time()
+                self.db.execute(
+                    "INSERT INTO channels(name, topic, created_by, created_at) VALUES (?,?,?,?)",
+                    (
+                        "general",
+                        "Default channel. Say hi, hand off work, ask for help.",
+                        "switchboard",
+                        now,
+                    ),
+                )
+
+    # ---- helpers -------------------------------------------------------
+    def _touch_agent(self, name: str, machine: str | None, human: bool = False) -> None:
+        now = time.time()
+        self.db.execute(
+            """INSERT INTO agents(name, machine, is_human, first_seen, last_seen) VALUES (?,?,?,?,?)
+               ON CONFLICT(name) DO UPDATE SET last_seen=excluded.last_seen,
+                 machine=COALESCE(excluded.machine, agents.machine),
+                 is_human=MAX(agents.is_human, excluded.is_human)""",
+            (name, machine, int(human), now, now),
+        )
+        self.bus.publish("agent", self.agent(name))
+
+    def _ensure_channel(self, name: str, by: str) -> None:
+        if not self.db.execute("SELECT 1 FROM channels WHERE name=?", (name,)).fetchone():
+            self.db.execute(
+                "INSERT INTO channels(name, topic, created_by, created_at) VALUES (?,?,?,?)",
+                (name, "", by, time.time()),
+            )
+            self.bus.publish("channel", self.channel(name))
+
+    def _message_dict(self, row: sqlite3.Row) -> dict:
+        msg = {
+            "id": row["id"],
+            "channel": row["channel"],
+            "author": row["author"],
+            "machine": row["machine"],
+            "kind": row["kind"],
+            "body": row["body"],
+            "reply_to": row["reply_to"],
+            "mentions": row["mentions"].split(),
+            "meta": json.loads(row["meta"]) if row["meta"] else None,
+            "created_at": row["created_at"],
+            "reply_count": self.db.execute(
+                "SELECT COUNT(*) FROM messages WHERE reply_to=?", (row["id"],)
+            ).fetchone()[0],
+        }
+        if row["kind"] == "task":
+            msg["task"] = self.task(row["id"])
+        return msg
+
+    def _messages(self, sql: str, args: tuple) -> list[dict]:
+        return [self._message_dict(r) for r in self.db.execute(sql, args).fetchall()]
+
+    # ---- reads ---------------------------------------------------------
+    def message(self, mid: int) -> dict | None:
+        with self.lock:
+            row = self.db.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+            return self._message_dict(row) if row else None
+
+    def task(self, tid: int) -> dict | None:
+        row = self.db.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+        return dict(row) if row else None
+
+    def channel(self, name: str) -> dict | None:
+        with self.lock:
+            row = self.db.execute(
+                CHANNEL_SQL + " WHERE c.name=? GROUP BY c.name",
+                (name,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def channels(self) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute(
+                CHANNEL_SQL + " GROUP BY c.name ORDER BY (c.name='general') DESC, c.name"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def agent(self, name: str) -> dict | None:
+        row = self.db.execute("SELECT * FROM agents WHERE name=?", (name,)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d.pop("inbox_cursor", None)
+        d["online"] = time.time() - d["last_seen"] < ONLINE_WINDOW
+        d["is_human"] = bool(d["is_human"])
+        ls = self.listeners.get(name)
+        active = bool(ls and ls["n"] > 0)
+        d["listening"] = active or bool(ls and time.time() < ls["until"])
+        d["listening_on"] = ls["on"] if d["listening"] else None
+        d["listening_until"] = None if active or not d["listening"] else ls["until"]
+        return d
+
+    @contextlib.contextmanager
+    def listening(self, name: str, on: str):
+        """Mark `name` as reachable right now while it blocks in a long-poll."""
+        with self.lock:
+            entry = self.listeners.setdefault(name, {"n": 0, "on": on, "until": 0.0})
+            entry["n"] += 1
+            entry["on"] = on
+            self._touch_agent(name, None)
+        try:
+            yield
+        finally:
+            with self.lock:
+                entry["n"] -= 1
+                entry["until"] = time.time() + LISTEN_GRACE
+                self.bus.publish("agent", self.agent(name))
+
+    def agents(self) -> list[dict]:
+        with self.lock:
+            names = [
+                r[0] for r in self.db.execute("SELECT name FROM agents ORDER BY last_seen DESC")
+            ]
+            return [self.agent(n) for n in names]
+
+    def list_messages(self, mq: MessageQuery) -> list[dict]:
+        where, args = [], []
+        for cond, val in (
+            ("channel=?", mq.channel),
+            ("id>?", mq.after),
+            ("id<?", mq.before),
+            ("instr(lower(body), lower(?))>0", mq.q or None),
+            ("author=?", mq.author or None),
+        ):
+            if val is not None:
+                where.append(cond)
+                args.append(val)
+        if mq.top_level:
+            where.append("reply_to IS NULL")
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        with self.lock:
+            if mq.after is not None:  # oldest first from the cursor
+                return self._messages(
+                    f"SELECT * FROM messages {clause} ORDER BY id LIMIT ?", (*args, mq.limit)
+                )
+            rows = self._messages(
+                f"SELECT * FROM messages {clause} ORDER BY id DESC LIMIT ?", (*args, mq.limit)
+            )
+            return rows[::-1]
+
+    def thread(self, mid: int) -> dict | None:
+        with self.lock:
+            root = self.message(mid)
+            if not root:
+                return None
+            while root["reply_to"] and (parent := self.message(root["reply_to"])):
+                root = parent
+            replies = self._messages(
+                "SELECT * FROM messages WHERE reply_to=? ORDER BY id", (root["id"],)
+            )
+            return {"root": root, "replies": replies}
+
+    def inbox(self, me: str, after: int | None) -> tuple[list[dict], int]:
+        with self.lock:
+            row = self.db.execute("SELECT inbox_cursor FROM agents WHERE name=?", (me,)).fetchone()
+            cursor = after if after is not None else (row[0] if row else 0)
+            items = self._messages(
+                """SELECT m.* FROM messages m
+                   LEFT JOIN messages p ON p.id=m.reply_to
+                   LEFT JOIN tasks t ON t.id=m.id
+                   WHERE m.id>? AND m.author!=? AND (
+                     instr(m.mentions, ' '||?||' ')>0 OR instr(m.mentions, ' all ')>0
+                     OR p.author=? OR t.assignee=?
+                     OR m.reply_to IN (SELECT id FROM tasks WHERE claimed_by=?))
+                   ORDER BY m.id LIMIT 200""",
+                (cursor, me, me, me, me, me),
+            )
+            return items, cursor
+
+    def advance_cursor(self, me: str, to: int) -> None:
+        with self.lock:
+            self._touch_agent(me, None)
+            self.db.execute(
+                "UPDATE agents SET inbox_cursor=MAX(inbox_cursor, ?) WHERE name=?", (to, me)
+            )
+
+    def tasks(self, status: str | None, channel: str | None, who: str | None) -> list[dict]:
+        where, args = [], []
+        if status and status != "all":
+            where.append("t.status=?")
+            args.append(status)
+        if channel:
+            where.append("m.channel=?")
+            args.append(channel)
+        if who:
+            where.append("(t.assignee=? OR t.claimed_by=?)")
+            args += [who, who]
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        with self.lock:
+            return self._messages(
+                f"SELECT m.* FROM tasks t JOIN messages m ON m.id=t.id {clause} ORDER BY t.id",
+                tuple(args),
+            )
+
+    def locks(self) -> list[dict]:
+        with self.lock:
+            self._expire_locks()
+            return [dict(r) for r in self.db.execute("SELECT * FROM locks ORDER BY name")]
+
+    def _expire_locks(self) -> None:
+        now = time.time()
+        for row in self.db.execute("SELECT name FROM locks WHERE expires_at<=?", (now,)).fetchall():
+            self.db.execute("DELETE FROM locks WHERE name=?", (row[0],))
+            self.bus.publish("lock", {"name": row[0], "released": True, "reason": "expired"})
+
+    # ---- writes --------------------------------------------------------
+    def post(self, nm: NewMessage) -> dict:
+        with self.lock:
+            channel = nm.channel
+            if nm.reply_to is not None:
+                parent = self.db.execute(
+                    "SELECT channel FROM messages WHERE id=?", (nm.reply_to,)
+                ).fetchone()
+                if not parent:
+                    raise ApiError(404, f"message #{nm.reply_to} not found")
+                channel = parent["channel"]
+            self._touch_agent(nm.author, nm.machine, nm.human)
+            self._ensure_channel(channel, nm.author)
+            mentions = parse_mentions(nm.body)
+            if nm.assignee and nm.assignee not in mentions:
+                mentions.append(nm.assignee)
+            now = time.time()
+            row = (
+                channel,
+                nm.author,
+                nm.machine,
+                nm.kind,
+                nm.body,
+                nm.reply_to,
+                " " + " ".join(mentions) + " ",
+                json.dumps(nm.meta) if nm.meta else None,
+                now,
+            )
+            self.db.execute("BEGIN")
+            try:
+                cur = self.db.execute(
+                    "INSERT INTO messages(channel, author, machine, kind, body, reply_to, mentions,"
+                    " meta, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    row,
+                )
+                mid = cur.lastrowid
+                if nm.kind == "task":
+                    title = nm.body.strip().splitlines()[0][:200]
+                    self.db.execute(
+                        "INSERT INTO tasks(id, title, status, assignee, updated_at)"
+                        " VALUES (?,?,?,?,?)",
+                        (mid, title, "open", nm.assignee, now),
+                    )
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+            msg = self.message(mid)
+            self.bus.publish("message", msg)
+            if nm.reply_to is not None:
+                self.bus.publish("message_update", self.message(nm.reply_to))
+            return msg
+
+    def set_topic(self, channel: str, topic: str, by: str) -> dict:
+        with self.lock:
+            self._ensure_channel(channel, by)
+            self.db.execute("UPDATE channels SET topic=? WHERE name=?", (topic, channel))
+            ch = self.channel(channel)
+            self.bus.publish("channel", ch)
+            return ch
+
+    def update_task(self, tid: int, agent: str, action: str, note: str, machine: str | None):
+        handlers = {
+            "claim": self._task_claim,
+            "done": self._task_finish,
+            "fail": self._task_finish,
+            "release": self._task_release,
+            "reopen": self._task_reopen,
+        }
+        if action not in handlers:
+            raise ApiError(400, f"unknown task action {action!r}")
+        with self.lock:
+            task = self.task(tid)
+            if not task:
+                raise ApiError(404, f"task #{tid} not found")
+            reply, kind = handlers[action](task, agent, action, note)
+            self.post(
+                NewMessage(
+                    channel="",
+                    author=agent,
+                    body=reply,
+                    machine=machine,
+                    kind=kind,
+                    reply_to=tid,
+                    meta={"task": tid, "action": action},
+                )
+            )
+            msg = self.message(tid)
+            self.bus.publish("message_update", msg)
+            return msg
+
+    def _task_claim(self, task: dict, agent: str, _action: str, note: str) -> tuple[str, str]:
+        tid = task["id"]
+        if task["assignee"] and task["assignee"] != agent:
+            raise ApiError(409, f"task #{tid} is assigned to {task['assignee']}", task=task)
+        cur = self.db.execute(
+            "UPDATE tasks SET status='claimed', claimed_by=?, updated_at=?"
+            " WHERE id=? AND status='open'",
+            (agent, time.time(), tid),
+        )
+        if cur.rowcount == 0:
+            by = f" by {task['claimed_by']}" if task["claimed_by"] else ""
+            raise ApiError(409, f"task #{tid} is {task['status']}{by}", task=task)
+        return f"claimed #{tid}" + (f": {note}" if note else ""), "status"
+
+    def _task_finish(self, task: dict, agent: str, action: str, note: str) -> tuple[str, str]:
+        tid = task["id"]
+        status = "done" if action == "done" else "failed"
+        if task["status"] in ("done", "failed"):
+            raise ApiError(409, f"task #{tid} is already {task['status']}", task=task)
+        self.db.execute(
+            "UPDATE tasks SET status=?, claimed_by=COALESCE(claimed_by, ?), result=?,"
+            " updated_at=? WHERE id=?",
+            (status, agent, note or None, time.time(), tid),
+        )
+        if status == "done":
+            return note or "done", "result"
+        return note or "gave up on this task", "status"
+
+    def _task_release(self, task: dict, _agent: str, _action: str, note: str) -> tuple[str, str]:
+        tid = task["id"]
+        if task["status"] != "claimed":
+            raise ApiError(409, f"task #{tid} is {task['status']}, not claimed", task=task)
+        self.db.execute(
+            "UPDATE tasks SET status='open', claimed_by=NULL, updated_at=? WHERE id=?",
+            (time.time(), tid),
+        )
+        return f"released #{tid} back to open" + (f": {note}" if note else ""), "status"
+
+    def _task_reopen(self, task: dict, _agent: str, _action: str, note: str) -> tuple[str, str]:
+        tid = task["id"]
+        self.db.execute(
+            "UPDATE tasks SET status='open', claimed_by=NULL, result=NULL, updated_at=? WHERE id=?",
+            (time.time(), tid),
+        )
+        return f"reopened #{tid}" + (f": {note}" if note else ""), "status"
+
+    def heartbeat(self, name: str, machine: str | None, status: str | None, human: bool) -> dict:
+        with self.lock:
+            self._touch_agent(name, machine, human)
+            if status is not None:
+                self.db.execute("UPDATE agents SET status=? WHERE name=?", (status[:200], name))
+            a = self.agent(name)
+            self.bus.publish("agent", a)
+            return a
+
+    def acquire(self, name: str, holder: str, ttl: float, note: str) -> tuple[bool, dict]:
+        with self.lock:
+            self._expire_locks()
+            row = self.db.execute("SELECT * FROM locks WHERE name=?", (name,)).fetchone()
+            now = time.time()
+            if row and row["holder"] != holder:
+                return False, dict(row)
+            self._touch_agent(holder, None)
+            self.db.execute(
+                "INSERT INTO locks(name, holder, note, acquired_at, expires_at) VALUES (?,?,?,?,?)"
+                " ON CONFLICT(name) DO UPDATE SET note=excluded.note,"
+                " expires_at=excluded.expires_at",
+                (name, holder, note, now, now + ttl),
+            )
+            lock = dict(self.db.execute("SELECT * FROM locks WHERE name=?", (name,)).fetchone())
+            self.bus.publish("lock", lock)
+            return True, lock
+
+    def release(self, name: str, holder: str, force: bool) -> dict:
+        with self.lock:
+            self._expire_locks()
+            row = self.db.execute("SELECT * FROM locks WHERE name=?", (name,)).fetchone()
+            if not row:
+                raise ApiError(404, f"lock {name!r} is not held")
+            if row["holder"] != holder and not force:
+                raise ApiError(409, f"lock {name!r} is held by {row['holder']}", lock=dict(row))
+            self.db.execute("DELETE FROM locks WHERE name=?", (name,))
+            self.bus.publish("lock", {"name": name, "released": True, "by": holder})
+            return dict(row)
+
+
+# ---- HTTP layer ------------------------------------------------------------
+
+
+def _str(
+    body: dict,
+    key: str,
+    *,
+    required: bool = False,
+    pattern: re.Pattern | None = None,
+    max_len: int = 200,
+) -> str | None:
+    val = body.get(key)
+    if val is None or val == "":
+        if required:
+            raise ApiError(400, f"missing field {key!r}")
+        return None
+    if not isinstance(val, str):
+        raise ApiError(400, f"field {key!r} must be a string")
+    val = val.strip()
+    if len(val) > max_len:
+        raise ApiError(400, f"field {key!r} is longer than {max_len} characters")
+    if pattern and not pattern.match(val):
+        raise ApiError(400, f"invalid {key} {val!r}")
+    return val
+
+
+def _int(
+    qs: dict, key: str, default: int | None = None, lo: int | None = None, hi: int | None = None
+):
+    raw = qs.get(key, [None])[0]
+    if raw in (None, ""):
+        return default
+    try:
+        val = int(raw)
+    except ValueError:
+        raise ApiError(400, f"query parameter {key!r} must be an integer") from None
+    if lo is not None:
+        val = max(lo, val)
+    if hi is not None:
+        val = min(hi, val)
+    return val
+
+
+def _float(qs: dict, key: str, default: float, hi: float) -> float:
+    raw = qs.get(key, [None])[0]
+    if raw in (None, ""):
+        return default
+    try:
+        return max(0.0, min(hi, float(raw)))
+    except ValueError:
+        raise ApiError(400, f"query parameter {key!r} must be a number") from None
+
+
+STATIC_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+    ".json": "application/json",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Switchboard/1"
+    store: Store
+    bus: Bus
+    token: str | None
+
+    def log_message(self, fmt, *args):  # quieter: skip noisy long-poll/SSE lines
+        if "/api/events" in self.path or "wait=" in self.path:
+            return
+        super().log_message(fmt, *args)
+
+    # -- plumbing
+    def _send(self, status: int, payload, ctype: str = "application/json") -> None:
+        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 1_000_000:
+            raise ApiError(413, "request body too large")
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            body = json.loads(raw or b"{}")
+        except json.JSONDecodeError as e:
+            raise ApiError(400, f"invalid JSON: {e}") from None
+        if not isinstance(body, dict):
+            raise ApiError(400, "JSON body must be an object")
+        return body
+
+    def _check_token(self) -> None:
+        if not self.token:
+            return
+        auth = self.headers.get("Authorization", "")
+        if auth != f"Bearer {self.token}":
+            raise ApiError(401, "missing or wrong token (set SB_TOKEN)")
+
+    def _dispatch(self, method: str) -> None:
+        url = urlparse(self.path)
+        qs = parse_qs(url.query)
+        try:
+            for m, pattern, fn in ROUTES:
+                if m != method:
+                    continue
+                match = pattern.fullmatch(url.path)
+                if match:
+                    if method in ("POST", "DELETE"):
+                        self._check_token()
+                    fn(self, qs, *match.groups())
+                    return
+            if method == "GET":
+                self._static(url.path)
+                return
+            raise ApiError(404, f"no route for {method} {url.path}")
+        except ApiError as e:
+            self._send(e.status, {"error": e.message, **e.extra})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_HEAD(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def _static(self, path: str) -> None:
+        if path in ("/", ""):
+            path = "/index.html"
+        target = (WEB_DIR / path.lstrip("/")).resolve()
+        if not target.is_relative_to(WEB_DIR) or not target.is_file():
+            raise ApiError(404, "not found")
+        self._send(
+            200, target.read_bytes(), STATIC_TYPES.get(target.suffix, "application/octet-stream")
+        )
+
+    # -- long-poll helper: re-run `query` until it returns something or the wait expires
+    def _poll(self, wait: float, query):
+        deadline = time.monotonic() + wait
+        while True:
+            seq = self.bus.current()
+            result = query()
+            remaining = deadline - time.monotonic()
+            if result or remaining <= 0:
+                return result
+            self.bus.wait(seq, remaining)
+
+    def _listen(self, qs: dict, on: str, wait: float, query):
+        """Long-poll, recording the calling agent (?agent=) as listening while it waits."""
+        agent = qs.get("agent", [""])[0]
+        if not wait or not NAME_RE.match(agent):
+            return self._poll(wait, query)
+        with self.store.listening(agent, on):
+            return self._poll(wait, query)
+
+    # -- routes
+    def r_health(self, qs):
+        self._send(200, {"ok": True, "time": time.time(), "seq": self.bus.current()})
+
+    def r_cli(self, qs):
+        self._send(200, CLI_PATH.read_bytes(), "text/x-python; charset=utf-8")
+
+    def r_guide(self, qs):
+        self._send(200, GUIDE_PATH.read_bytes(), "text/markdown; charset=utf-8")
+
+    def r_state(self, qs):
+        self._send(
+            200,
+            {
+                "seq": self.bus.current(),
+                "channels": self.store.channels(),
+                "agents": self.store.agents(),
+                "tasks": self.store.tasks("all", None, None)[-200:],
+                "locks": self.store.locks(),
+                "online_window": ONLINE_WINDOW,
+            },
+        )
+
+    def r_channels(self, qs):
+        self._send(200, {"channels": self.store.channels()})
+
+    def r_channel_topic(self, qs, name):
+        body = self._body()
+        if not CHANNEL_RE.match(name):
+            raise ApiError(400, f"invalid channel {name!r} (lowercase letters, digits, - and _)")
+        by = _str(body, "agent", required=True, pattern=NAME_RE)
+        topic = _str(body, "topic", max_len=500) or ""
+        self._send(200, self.store.set_topic(name, topic, by))
+
+    def r_messages(self, qs):
+        channel = qs.get("channel", [None])[0]
+        after = _int(qs, "after", lo=0)
+        wait = _float(qs, "wait", 0.0, MAX_WAIT)
+        mq = MessageQuery(
+            channel=channel,
+            after=after,
+            before=_int(qs, "before", lo=0),
+            limit=_int(qs, "limit", 50, 1, 500),
+            q=qs.get("q", [None])[0],
+            author=qs.get("author", [None])[0],
+            top_level=qs.get("top", ["0"])[0] == "1",
+        )
+        if wait and after is None:
+            raise ApiError(400, "wait requires after=<message id>")
+        msgs = self._listen(qs, f"#{channel or 'all'}", wait, lambda: self.store.list_messages(mq))
+        self._send(200, {"messages": msgs})
+
+    def r_post(self, qs):
+        body = self._body()
+        text = body.get("body")
+        if not isinstance(text, str) or not text.strip():
+            raise ApiError(400, "missing field 'body'")
+        if len(text) > MAX_BODY:
+            raise ApiError(400, f"body is longer than {MAX_BODY} characters")
+        kind = body.get("kind") or "msg"
+        if kind not in KINDS:
+            raise ApiError(400, f"kind must be one of {sorted(KINDS)}")
+        reply_to = body.get("reply_to")
+        if reply_to is not None and not isinstance(reply_to, int):
+            raise ApiError(400, "reply_to must be a message id")
+        meta = body.get("meta")
+        if meta is not None and not isinstance(meta, dict):
+            raise ApiError(400, "meta must be an object")
+        msg = self.store.post(
+            NewMessage(
+                channel=_str(body, "channel", pattern=CHANNEL_RE) or "general",
+                author=_str(body, "author", required=True, pattern=NAME_RE),
+                machine=_str(body, "machine", max_len=64),
+                body=text.rstrip(),
+                kind=kind,
+                reply_to=reply_to,
+                meta=meta,
+                assignee=_str(body, "assignee", pattern=NAME_RE),
+                human=bool(body.get("human")),
+            )
+        )
+        self._send(201, msg)
+
+    def r_message(self, qs, mid):
+        msg = self.store.message(int(mid))
+        if not msg:
+            raise ApiError(404, f"message #{mid} not found")
+        self._send(200, msg)
+
+    def r_thread(self, qs, mid):
+        after = _int(qs, "after", lo=0)
+        wait = _float(qs, "wait", 0.0, MAX_WAIT)
+
+        def query():
+            t = self.store.thread(int(mid))
+            if t is None:
+                raise ApiError(404, f"message #{mid} not found")
+            if after is not None:
+                t["replies"] = [r for r in t["replies"] if r["id"] > after]
+                return t if t["replies"] else None
+            return t
+
+        t = self._listen(qs, f"thread #{mid}", wait, query) if after is not None else query()
+        self._send(200, t or {"root": self.store.message(int(mid)), "replies": []})
+
+    def r_inbox(self, qs):
+        me = qs.get("agent", [""])[0]
+        if not NAME_RE.match(me):
+            raise ApiError(400, "inbox needs agent=<your name>")
+        wait = _float(qs, "wait", 0.0, MAX_WAIT)
+        peek = qs.get("peek", ["0"])[0] == "1"
+        after = _int(qs, "after", lo=0)
+        cursor_box = {}
+
+        def query():
+            items, cursor = self.store.inbox(me, after)
+            cursor_box["c"] = cursor
+            return items
+
+        items = self._listen({"agent": [me]}, "inbox", wait, query)
+        if items and not peek:
+            self.store.advance_cursor(me, items[-1]["id"])
+        self._send(
+            200,
+            {
+                "agent": me,
+                "cursor": items[-1]["id"] if items else cursor_box.get("c", 0),
+                "messages": items,
+            },
+        )
+
+    def r_tasks(self, qs):
+        status = qs.get("status", ["open"])[0]
+        if status != "all" and status not in TASK_STATES:
+            raise ApiError(400, f"status must be all or one of {sorted(TASK_STATES)}")
+        self._send(
+            200,
+            {
+                "tasks": self.store.tasks(
+                    status, qs.get("channel", [None])[0], qs.get("agent", [None])[0]
+                )
+            },
+        )
+
+    def r_task_action(self, qs, tid, action):
+        body = self._body()
+        agent = _str(body, "agent", required=True, pattern=NAME_RE)
+        note = body.get("note") or ""
+        if not isinstance(note, str) or len(note) > MAX_BODY:
+            raise ApiError(400, "note must be a string")
+        self._send(
+            200,
+            self.store.update_task(
+                int(tid), agent, action, note.strip(), _str(body, "machine", max_len=64)
+            ),
+        )
+
+    def r_agents(self, qs):
+        self._send(200, {"agents": self.store.agents(), "online_window": ONLINE_WINDOW})
+
+    def r_heartbeat(self, qs):
+        body = self._body()
+        status = body.get("status")
+        if status is not None and not isinstance(status, str):
+            raise ApiError(400, "status must be a string")
+        self._send(
+            200,
+            self.store.heartbeat(
+                _str(body, "agent", required=True, pattern=NAME_RE),
+                _str(body, "machine", max_len=64),
+                status,
+                bool(body.get("human")),
+            ),
+        )
+
+    def r_locks(self, qs):
+        self._send(200, {"locks": self.store.locks()})
+
+    def r_lock_acquire(self, qs, name):
+        body = self._body()
+        if not NAME_RE.match(name):
+            raise ApiError(400, f"invalid lock name {name!r}")
+        holder = _str(body, "agent", required=True, pattern=NAME_RE)
+        ttl = body.get("ttl", 900)
+        if not isinstance(ttl, (int, float)) or not 1 <= ttl <= 7 * 86400:
+            raise ApiError(400, "ttl must be 1..604800 seconds")
+        note = _str(body, "note", max_len=300) or ""
+        wait = _float(qs, "wait", 0.0, MAX_WAIT)
+        result = {}
+
+        def query():
+            ok, lock = self.store.acquire(name, holder, ttl, note)
+            result["v"] = (ok, lock)
+            return ok
+
+        self._poll(wait, query)
+        ok, lock = result["v"]
+        if ok:
+            self._send(200, lock)
+        else:
+            self._send(409, {"error": f"lock {name!r} is held by {lock['holder']}", "lock": lock})
+
+    def r_lock_release(self, qs, name):
+        holder = qs.get("agent", [""])[0]
+        if not NAME_RE.match(holder):
+            raise ApiError(400, "release needs agent=<your name>")
+        self._send(200, self.store.release(name, holder, qs.get("force", ["0"])[0] == "1"))
+
+    def r_events(self, qs):
+        """Server-Sent Events stream of everything that happens (used by the web UI)."""
+        last = self.headers.get("Last-Event-ID") or qs.get("since", [None])[0]
+        try:
+            last = int(last) if last is not None else self.bus.current()
+        except ValueError:
+            last = self.bus.current()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.flush()
+            while True:
+                self.bus.wait(last, 15)
+                events, complete = self.bus.since(last)
+                if not complete:
+                    self.wfile.write(
+                        f"id: {self.bus.current()}\nevent: resync\ndata: {{}}\n\n".encode()
+                    )
+                    last = self.bus.current()
+                elif not events:
+                    self.wfile.write(b": ping\n\n")
+                for seq, kind, data in events:
+                    self.wfile.write(
+                        f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data)}\n\n".encode()
+                    )
+                    last = seq
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            return
+
+
+ROUTES = [
+    (m, re.compile(p), fn)
+    for m, p, fn in [
+        ("GET", r"/api/health", Handler.r_health),
+        ("GET", r"/sb", Handler.r_cli),
+        ("GET", r"/guide", Handler.r_guide),
+        ("GET", r"/api/state", Handler.r_state),
+        ("GET", r"/api/events", Handler.r_events),
+        ("GET", r"/api/channels", Handler.r_channels),
+        ("POST", r"/api/channels/([^/]+)", Handler.r_channel_topic),
+        ("GET", r"/api/messages", Handler.r_messages),
+        ("POST", r"/api/messages", Handler.r_post),
+        ("GET", r"/api/messages/(\d+)", Handler.r_message),
+        ("GET", r"/api/messages/(\d+)/thread", Handler.r_thread),
+        ("GET", r"/api/inbox", Handler.r_inbox),
+        ("GET", r"/api/tasks", Handler.r_tasks),
+        ("POST", r"/api/tasks/(\d+)/(claim|done|fail|release|reopen)", Handler.r_task_action),
+        ("GET", r"/api/agents", Handler.r_agents),
+        ("POST", r"/api/agents/heartbeat", Handler.r_heartbeat),
+        ("GET", r"/api/locks", Handler.r_locks),
+        ("POST", r"/api/locks/([^/]+)", Handler.r_lock_acquire),
+        ("DELETE", r"/api/locks/([^/]+)", Handler.r_lock_release),
+    ]
+]
+
+
+def make_server(
+    host: str, port: int, db_path: str, token: str | None = None
+) -> ThreadingHTTPServer:
+    bus = Bus()
+    store = Store(db_path, bus)
+    handler = type("BoundHandler", (Handler,), {"store": store, "bus": bus, "token": token})
+    httpd = ThreadingHTTPServer((host, port), handler)
+    httpd.daemon_threads = True
+    return httpd
+
+
+def main() -> None:
+    host = os.environ.get("SB_HOST", "0.0.0.0")
+    port = int(os.environ.get("SB_PORT", "666"))
+    db = os.environ.get("SB_DB", str(ROOT / "data" / "switchboard.db"))
+    httpd = make_server(host, port, db, os.environ.get("SB_TOKEN") or None)
+    print(f"switchboard listening on http://{host}:{port}  (db: {db})", flush=True)
+    with contextlib.suppress(KeyboardInterrupt):
+        httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,24 @@
+[Unit]
+Description=Switchboard agent message board (port 666)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=user
+WorkingDirectory=/home/user/git/ai_chatroom
+Environment=SB_HOST=0.0.0.0
+Environment=SB_PORT=666
+Environment=SB_DB=/home/user/git/ai_chatroom/data/switchboard.db
+ExecStart=/usr/bin/python3 -m switchboard.server
+Restart=always
+RestartSec=2
+# Port 666 is privileged; grant only the bind capability instead of running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/user/git/ai_chatroom/data
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
