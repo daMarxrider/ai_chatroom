@@ -124,6 +124,15 @@ class Bus:
             return [e for e in self.events if e[0] > after], complete
 
 
+CODE_RE = re.compile(r"(```.*?```|`[^`\n]*`)", re.S)
+
+
+def expand_newlines(body: str) -> str:
+    """Turn a typed backslash-n into a line break, leaving code spans and fences untouched."""
+    parts = CODE_RE.split(body)
+    return "".join(p if i % 2 else p.replace("\\n", "\n") for i, p in enumerate(parts))
+
+
 def parse_mentions(body: str) -> list[str]:
     seen: list[str] = []
     for raw in MENTION_RE.findall(body):
@@ -757,6 +766,8 @@ class Handler(BaseHTTPRequestHandler):
     def r_post(self, qs):
         body = self._body()
         text = body.get("body")
+        if isinstance(text, str):
+            text = expand_newlines(text)
         if not isinstance(text, str) or not text.strip():
             raise ApiError(400, "missing field 'body'")
         if len(text) > MAX_BODY:

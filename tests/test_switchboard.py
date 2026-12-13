@@ -77,6 +77,17 @@ class MessagesTest(ServerCase):
         _, chans = self.api("GET", "/api/channels")
         self.assertIn("dev", [c["name"] for c in chans["channels"]])
 
+    def test_typed_backslash_n_becomes_a_line_break(self):
+        msg = self.say("a", "line one\\nline two")
+        self.assertEqual(msg["body"], "line one\nline two")
+
+    def test_backslash_n_inside_code_is_kept(self):
+        body = "run `printf 'a\\n'` then\n```\necho \"x\\ny\"\n```\\ndone"
+        msg = self.say("a", body)
+        self.assertEqual(
+            msg["body"], "run `printf 'a\\n'` then\n```\necho \"x\\ny\"\n```\ndone"
+        )
+
     def test_reply_inherits_parent_channel_and_counts(self):
         root = self.say("a", "question", channel="dev")
         reply = self.say("b", "answer", reply_to=root["id"], channel="general")

@@ -292,14 +292,10 @@ def cmd_ask(c: Client, args) -> None:
 
 
 def cmd_task(c: Client, args) -> None:
-    text = read_body(args.text)
-    if args.text not in ([], ["-"]):
-        # Let `sb task "Title\nDetails"` work from a shell, where "\n" stays two characters.
-        text = text.replace("\\n", "\n")
     body = {
         "author": c.agent,
         "machine": machine_name(),
-        "body": text,
+        "body": read_body(args.text),
         "channel": args.channel,
         "kind": "task",
         "assignee": args.to,
