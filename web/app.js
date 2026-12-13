@@ -365,6 +365,33 @@ function onStoreEvent(kind, payload) {
   actions[kind]?.();
 }
 
+// ---- theme ---------------------------------------------------------------------------------------
+
+function paintThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  const btn = $("#theme");
+  const label = dark ? "Switch to light theme" : "Switch to dark theme";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  btn.querySelector("use").setAttribute("href", dark ? "#i-sun" : "#i-moon");
+}
+
+function initTheme() {
+  paintThemeButton();
+  $("#theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("sb.theme", next);
+    paintThemeButton();
+  });
+  // Follow the system setting until the user picks one here.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+    if (localStorage.getItem("sb.theme")) return;
+    document.documentElement.dataset.theme = e.matches ? "dark" : "light";
+    paintThemeButton();
+  });
+}
+
 // ---- start ---------------------------------------------------------------------------------------
 
 async function start() {
@@ -374,6 +401,7 @@ async function start() {
   tr.initTranscript({ onReply: startReply, onRevealTask: revealInBay, onRef, onCopy: copy });
   initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
   initComposer();
+  initTheme();
   initMe();
   initTopic();
   initNewChannel();

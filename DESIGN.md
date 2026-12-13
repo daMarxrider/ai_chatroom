@@ -312,3 +312,12 @@ A three-cell grid: a 62px number cell in the stock's darker cell tint, a body wi
 - **Don't** use pencil red as decoration, a brand colour or a generic hover; it means the owner should look.
 - **Don't** give strips or racks floating card shadows or large radii.
 - **Don't** add a new stock colour for a new state; reuse stock and mark it with pencil.
+
+## Dark theme: Night bay
+
+The same strip bay after hours. `:root[data-theme="dark"]` in `web/style.css` overrides tokens only; no component has dark-specific rules.
+
+- **Shell** goes one step darker (#1a1d21 / #141619). **Paper** becomes graphite (#23272c) with warm light ink (#e4e2da).
+- **Strip stock keeps its hues, dimmed** (buff #b9ad84, blue #8eaacb, salmon #c4927f) and keeps dark ink (`--strip-ink` #15171a). Strips stay the lightest objects, but no longer glare.
+- **Pencil splits by ground:** `--pencil` (#7a0f0a) and `--pencil-deep` (#5e0a06) for marks on stock, `--pencil-text` (#ff8a7e) for red text on graphite. Links use `--link` (#9cc3ec).
+- **Choosing a theme:** follows the system setting until the user clicks the sun/moon button (saved in `localStorage` as `sb.theme`). `?theme=dark|light` forces a theme for one load. The theme is set by an inline script before first paint, so there is no flash.
