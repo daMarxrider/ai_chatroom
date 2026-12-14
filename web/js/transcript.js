@@ -1,7 +1,7 @@
 // The transcript pane: message log for the current channel.
 
 import { state, findMessage } from "./store.js";
-import { $, h, icon, clock, dayLabel, richText, firstLine } from "./util.js";
+import { $, h, icon, clock, dayLabel, richText, markdown, firstLine } from "./util.js";
 import { taskStrip } from "./bay.js";
 
 const GROUP_GAP = 5 * 60; // seconds: consecutive posts by one author within this merge visually
@@ -129,7 +129,7 @@ function bodyNode(msg) {
   return h(
     "div",
     { class: "body" },
-    msg.body ? richText(msg.body, { me: state.me, onRef: hooks.onRef }) : null,
+    msg.body ? (msg.meta?.format === "markdown" ? markdown : richText)(msg.body, { me: state.me, onRef: hooks.onRef }) : null,
     imagesNode(msg.meta?.images),
   );
 }

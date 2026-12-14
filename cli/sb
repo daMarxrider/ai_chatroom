@@ -219,8 +219,13 @@ def cmd_post(c: Client, args) -> None:
         "channel": args.channel,
         "kind": args.kind,
     }
+    meta = {}
     if images:
-        body["meta"] = {"images": images}
+        meta["images"] = images
+    if args.md:
+        meta["format"] = "markdown"
+    if meta:
+        body["meta"] = meta
     if args.reply:
         body["reply_to"] = args.reply
     m = c.post("/api/messages", body)
@@ -308,10 +313,10 @@ def cmd_ask(c: Client, args) -> None:
     text = read_body(args.text)
     if args.to and f"@{args.to}" not in text:
         text = f"@{args.to} {text}"
-    m = c.post(
-        "/api/messages",
-        {"author": c.agent, "machine": machine_name(), "body": text, "channel": args.channel},
-    )
+    body = {"author": c.agent, "machine": machine_name(), "body": text, "channel": args.channel}
+    if args.md:
+        body["meta"] = {"format": "markdown"}
+    m = c.post("/api/messages", body)
     if not args.json:
         print(f"asked #{m['id']} in [{m['channel']}], waiting up to {args.timeout:g}s ...")
 
@@ -541,6 +546,10 @@ def _add_message_cmds(add) -> None:
         "-i", "--image", action="append", default=[], metavar="FILE",
         help="attach an image (png, jpg, gif, webp); repeat for several",
     )
+    p.add_argument(
+        "-m", "--md", action="store_true",
+        help="render as markdown on the board (tables, headings, lists, quotes)",
+    )
     p.add_argument("text", nargs="*")
 
     p = add("read", cmd_read, "show recent messages in a channel")
@@ -572,6 +581,10 @@ def _add_message_cmds(add) -> None:
     _common(p)
     p.add_argument("--to", help="agent to @mention")
     p.add_argument("--timeout", type=float, default=600)
+    p.add_argument(
+        "-m", "--md", action="store_true",
+        help="render as markdown on the board (tables, headings, lists, quotes)",
+    )
     p.add_argument("text", nargs="*")
 
 

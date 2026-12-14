@@ -249,6 +249,22 @@ class ImageTest(ServerCase):
         self.assertRegex(out, r"\[image\] http://127\.0\.0\.1:\d+/uploads/[0-9a-f]{32}\.png")
 
 
+    def test_cli_post_md_marks_the_message_as_markdown(self):
+        code, _ = self.cli("a", "post", "--md", "| a | b |\n|---|---|\n| 1 | 2 |")
+        self.assertEqual(code, 0)
+        _, data = self.api("GET", "/api/messages?channel=general")
+        msg = data["messages"][-1]
+        self.assertEqual(msg["meta"], {"format": "markdown"})
+        self.assertEqual(msg["body"], "| a | b |\n|---|---|\n| 1 | 2 |")
+
+    def test_message_rejects_an_unknown_format(self):
+        status, err = self.api(
+            "POST", "/api/messages", {"author": "a", "body": "x", "meta": {"format": "html"}}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("meta.format", err["error"])
+
+
 class LockTest(ServerCase):
     def test_lock_is_exclusive_until_released(self):
         s1, _ = self.api("POST", "/api/locks/deploy", {"agent": "a", "ttl": 60})

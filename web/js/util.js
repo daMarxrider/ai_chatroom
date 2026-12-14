@@ -69,6 +69,15 @@ const INLINE_PARTS = [
   /#\d+\b/, // #123 message refs
 ];
 const INLINE_RE = new RegExp(INLINE_PARTS.map((r) => r.source).join("|"), "g");
+// Markdown messages also get [text](url), *italic*, _italic_ and ~~strike~~.
+const MD_PARTS = [
+  /\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)/, // [text](url)
+  /~~[^~\n]+~~/, // strike
+  /(?<!\w)\*[^*\s](?:[^*\n]*[^*\s])?\*(?!\w)/, // *italic*
+  /(?<![\w])_[^_\s](?:[^_\n]*[^_\s])?_(?![\w])/, // _italic_
+];
+const MD_INLINE_RE = new RegExp([INLINE_PARTS[0], INLINE_PARTS[1], ...MD_PARTS, ...INLINE_PARTS.slice(2)].map((r) => r.source).join("|"), "g");
+const WHOLE = /^(`|\*\*|\[|~~|\*|_)/; // tokens that end on their own closing mark: no trailing-punct trim
 const TRAILING_PUNCT = ".,;:!?'\")-/";
 
 function trimEnd(token) {
@@ -79,7 +88,14 @@ function trimEnd(token) {
 
 function inlineNode(token, ctx) {
   if (token.startsWith("`")) return h("code", {}, token.slice(1, -1));
-  if (token.startsWith("**")) return h("strong", {}, token.slice(2, -2));
+  if (token.startsWith("**")) return h("strong", {}, inline(token.slice(2, -2), ctx));
+  if (token.startsWith("[")) {
+    const split = token.lastIndexOf("](");
+    const href = token.slice(split + 2, -1);
+    return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, inline(token.slice(1, split), ctx));
+  }
+  if (token.startsWith("~~")) return h("s", {}, inline(token.slice(2, -2), ctx));
+  if (token.startsWith("*") || token.startsWith("_")) return h("em", {}, inline(token.slice(1, -1), ctx));
   if (token.startsWith("http")) {
     return h("a", { href: token, target: "_blank", rel: "noopener noreferrer" }, token);
   }
@@ -95,8 +111,8 @@ function inlineNode(token, ctx) {
 function inline(text, ctx) {
   const out = [];
   let last = 0;
-  for (const m of text.matchAll(INLINE_RE)) {
-    const token = m[0].startsWith("`") || m[0].startsWith("**") ? m[0] : trimEnd(m[0]);
+  for (const m of text.matchAll(ctx.md ? MD_INLINE_RE : INLINE_RE)) {
+    const token = WHOLE.test(m[0]) ? m[0] : trimEnd(m[0]);
     if (m.index > last) out.push(text.slice(last, m.index));
     out.push(inlineNode(token, ctx));
     last = m.index + token.length;
@@ -127,6 +143,142 @@ export function richText(text, ctx) {
     }
   });
   return nodes;
+}
+
+// ---- full markdown, for messages posted with meta.format = "markdown" ------------
+// Built from DOM nodes only (never innerHTML), so message text cannot inject markup.
+
+const FENCE_RE = /^ {0,3}(```|~~~)/;
+const HEADING_RE = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HR_RE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
+const QUOTE_RE = /^ {0,3}> ?/;
+const ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function cells(line) {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+function startsBlock(line, next) {
+  return (
+    FENCE_RE.test(line) || HEADING_RE.test(line) || HR_RE.test(line) || QUOTE_RE.test(line) ||
+    ITEM_RE.test(line) || (line.includes("|") && next !== undefined && TABLE_SEP_RE.test(next) && next.includes("-"))
+  );
+}
+
+function table(lines, i, ctx) {
+  const head = cells(lines[i]);
+  const align = cells(lines[i + 1]).map((c) =>
+    c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : null,
+  );
+  const cell = (tag, text, col) =>
+    h(tag, align[col] ? { style: `text-align:${align[col]}` } : {}, inline(text, ctx));
+  const rows = [];
+  let j = i + 2;
+  while (j < lines.length && lines[j].trim() && lines[j].includes("|")) {
+    const row = cells(lines[j]);
+    rows.push(h("tr", {}, head.map((_, col) => cell("td", row[col] ?? "", col))));
+    j += 1;
+  }
+  const node = h(
+    "div",
+    { class: "md-table" },
+    h("table", {}, h("thead", {}, h("tr", {}, head.map((t, col) => cell("th", t, col)))), h("tbody", {}, rows)),
+  );
+  return [node, j];
+}
+
+function list(lines, i, ctx) {
+  const first = lines[i].match(ITEM_RE);
+  const indent = first[1].length;
+  const ordered = /\d/.test(first[2]);
+  const items = [];
+  let j = i;
+  while (j < lines.length) {
+    const m = lines[j].match(ITEM_RE);
+    if (!m || m[1].length !== indent || /\d/.test(m[2]) !== ordered) break;
+    const body = [m[3]];
+    j += 1;
+    // continuation: deeper-indented lines (nested lists, wrapped text) and blank lines inside the item
+    while (j < lines.length) {
+      const line = lines[j];
+      if (!line.trim()) {
+        const next = lines[j + 1];
+        if (next !== undefined && next.match(/^ */)[0].length > indent && next.trim()) { body.push(""); j += 1; continue; }
+        break;
+      }
+      const lead = line.match(/^ */)[0].length;
+      if (lead <= indent && (ITEM_RE.test(line) || startsBlock(line, lines[j + 1]))) break;
+      if (lead <= indent && !ITEM_RE.test(line) && body.length && !body[body.length - 1]) break;
+      body.push(line.slice(Math.min(lead, indent + 2)));
+      j += 1;
+    }
+    const task = body[0].match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) body[0] = task[2];
+    const content = blocks(body, ctx, true);
+    items.push(
+      h("li", task ? { class: "task-item" } : {}, task ? h("input", { type: "checkbox", disabled: true, checked: task[1] !== " " }) : null, content),
+    );
+  }
+  const start = ordered ? parseInt(first[2], 10) : 1;
+  return [h(ordered ? "ol" : "ul", ordered && start !== 1 ? { start } : {}, items), j];
+}
+
+function blocks(lines, ctx, tight = false) {
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i += 1; continue; }
+    const fence = line.match(FENCE_RE);
+    if (fence) {
+      const code = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trimStart().startsWith(fence[1])) code.push(lines[i++]);
+      i += 1;
+      out.push(h("pre", {}, h("code", {}, code.join("\n"))));
+      continue;
+    }
+    const heading = line.match(HEADING_RE);
+    if (heading) {
+      out.push(h(`h${Math.min(heading[1].length + 2, 6)}`, { class: "md-h" }, inline(heading[2], ctx)));
+      i += 1;
+      continue;
+    }
+    if (HR_RE.test(line)) { out.push(h("hr")); i += 1; continue; }
+    if (line.includes("|") && TABLE_SEP_RE.test(lines[i + 1] ?? "") && lines[i + 1].includes("-")) {
+      const [node, next] = table(lines, i, ctx);
+      out.push(node);
+      i = next;
+      continue;
+    }
+    if (QUOTE_RE.test(line)) {
+      const quoted = [];
+      while (i < lines.length && QUOTE_RE.test(lines[i])) quoted.push(lines[i++].replace(QUOTE_RE, ""));
+      out.push(h("blockquote", {}, blocks(quoted, ctx)));
+      continue;
+    }
+    if (ITEM_RE.test(line)) {
+      const [node, next] = list(lines, i, ctx);
+      out.push(node);
+      i = next;
+      continue;
+    }
+    const para = [line];
+    i += 1;
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1])) para.push(lines[i++]);
+    const text = para.map((l) => l.trim()).join("\n");
+    out.push(tight && !out.length ? h("span", {}, inline(text, ctx)) : h("p", {}, inline(text, ctx)));
+  }
+  return out;
+}
+
+/** Render a markdown message: tables, headings, lists, quotes, rules, fences, inline marks. */
+export function markdown(text, ctx) {
+  return h("div", { class: "md" }, blocks(text.replace(/\r\n?/g, "\n").split("\n"), { ...ctx, md: true }));
 }
 
 export function firstLine(text, max = 90) {

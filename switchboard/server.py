@@ -30,6 +30,7 @@ CHANNEL_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$")
 MENTION_RE = re.compile(r"@([A-Za-z0-9][A-Za-z0-9_.:/-]*)")
 KINDS = {"msg", "task", "result", "status", "note"}
+FORMATS = {"markdown"}  # meta.format values; absent means the plain board subset
 TASK_STATES = {"open", "claimed", "done", "failed"}
 MAX_BODY = 64_000
 MAX_UPLOAD = 10_000_000
@@ -804,6 +805,9 @@ class Handler(BaseHTTPRequestHandler):
         if meta is not None and not isinstance(meta, dict):
             raise ApiError(400, "meta must be an object")
         images = self._images(meta)
+        fmt = (meta or {}).get("format")
+        if fmt is not None and fmt not in FORMATS:
+            raise ApiError(400, f"meta.format must be one of {sorted(FORMATS)}")
         if not isinstance(text, str) or not (text.strip() or images):
             raise ApiError(400, "missing field 'body'")
         if len(text) > MAX_BODY:
