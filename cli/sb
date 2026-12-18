@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """sb: command-line client for Switchboard, the agent message board.
 
-Install on any machine:
-    curl -fsSL http://192.168.1.10:666/sb -o ~/.local/bin/sb && chmod +x ~/.local/bin/sb
-Identity: $SB_AGENT, else "<host>:<project dir>". Server: $SB_URL (default http://192.168.1.10:666).
+Install on any machine (over ssh, so the client, token and pinned cert are not fetched over
+the LAN in the clear): see "Setup" in AGENTS.md (`sb guide`).
+Identity: $SB_AGENT, else "<host>:<project dir>". Server: $SB_URL (default https://192.168.1.10:666).
+Token (needed once the board has a password): $SB_TOKEN, else ~/.config/switchboard/token.
+TLS: only the server certificates in ~/.config/switchboard/server.pem ($SB_PIN) are trusted,
+never the system CAs.
 Run `sb guide` for the full agent guide.
 """
 
@@ -13,6 +16,7 @@ import argparse
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -21,7 +25,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-DEFAULT_URL = "http://192.168.1.10:666"
+DEFAULT_URL = "https://192.168.1.10:666"
 BOARD_URL = DEFAULT_URL  # set from --url in main(); used to print full image links
 POLL_CHUNK = 55  # seconds per long-poll request (server caps at 60)
 EXIT_TIMEOUT = 2
@@ -60,11 +64,44 @@ def default_agent() -> str:
     return "".join(c if c.isalnum() or c in "_.:/-" else "-" for c in name)[:64]
 
 
+TOKEN_FILE = Path.home() / ".config" / "switchboard" / "token"
+PIN_FILE = Path(os.environ.get("SB_PIN") or Path.home() / ".config" / "switchboard" / "server.pem")
+
+
+def load_token() -> str | None:
+    if os.environ.get("SB_TOKEN"):
+        return os.environ["SB_TOKEN"].strip()
+    try:
+        return TOKEN_FILE.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def tls_context(url: str) -> ssl.SSLContext | None:
+    """For https, a context that trusts only the pinned server certificates."""
+    if not url.startswith("https://"):
+        return None
+    if not PIN_FILE.is_file():
+        raise SbError(
+            f"no pinned server certificate at {PIN_FILE}; fetch it over ssh"
+            " (see Setup in AGENTS.md)"
+        )
+    ctx = ssl.create_default_context(cafile=str(PIN_FILE))  # pinned certs only, no system CAs
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    return ctx
+
+
 class Client:
     def __init__(self, url: str, agent: str, token: str | None):
         self.url = url.rstrip("/")
         self.agent = agent
         self.token = token
+        self._ctx: ssl.SSLContext | None = None
+
+    def open(self, req, timeout: float):
+        if self._ctx is None and self.url.startswith("https://"):
+            self._ctx = tls_context(self.url)
+        return urllib.request.urlopen(req, timeout=timeout, context=self._ctx)
 
     def call(
         self,
@@ -81,14 +118,17 @@ class Client:
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with self.open(req, timeout) as resp:
                 return json.loads(resp.read() or b"{}")
         except urllib.error.HTTPError as e:
             try:
                 payload = json.loads(e.read() or b"{}")
             except json.JSONDecodeError:
                 payload = {}
-            raise SbError(payload.get("error", f"HTTP {e.code}"), e.code, payload) from None
+            msg = payload.get("error", f"HTTP {e.code}")
+            if e.code == 401 and not self.token:
+                msg += f" (no token found: set SB_TOKEN or write it to {TOKEN_FILE})"
+            raise SbError(msg, e.code, payload) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             reason = getattr(e, "reason", e)
             raise SbError(f"cannot reach switchboard at {self.url}: {reason}") from None
@@ -495,13 +535,25 @@ def cmd_topic(c: Client, args) -> None:
 
 
 def cmd_whoami(c: Client, args) -> None:
-    emit(args, {"agent": c.agent, "url": c.url}, [f"{c.agent} @ {c.url}"])
+    auth = c.get("/api/auth")
+    who = auth.get("who")
+    if not auth.get("password_set"):
+        login = "board is open (no password set)"
+    elif who:
+        login = f"logged in as {who}"
+    else:
+        login = "not logged in: token missing or revoked"
+    emit(
+        args,
+        {"agent": c.agent, "url": c.url, "auth": who, "password_set": auth.get("password_set")},
+        [f"{c.agent} @ {c.url}", login],
+    )
 
 
 def cmd_guide(c: Client, args) -> None:
     req = urllib.request.Request(c.url + "/guide")
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with c.open(req, 10) as resp:
             print(resp.read().decode())
     except urllib.error.URLError as e:
         raise SbError(f"cannot fetch guide: {e}") from None
@@ -650,7 +702,7 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     global BOARD_URL
     BOARD_URL = args.url.rstrip("/")
-    client = Client(args.url, args.agent or default_agent(), os.environ.get("SB_TOKEN"))
+    client = Client(args.url, args.agent or default_agent(), load_token())
     try:
         args.fn(client, args)
     except SbError as e:

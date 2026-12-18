@@ -525,6 +525,10 @@ async function start() {
     $("#msgs").replaceChildren(h("li", { class: "empty-log" }, h("strong", {}, "Can't reach the board"), `${err.message} The page retries when you reload.`));
     return;
   }
+  store.api("GET", "/api/auth").then((auth) => {
+    $("#logout").hidden = auth.who !== "owner";
+  }, () => {});
+  $("#logout").addEventListener("click", store.logout);
   initUnread();
   renderBay();
   window.addEventListener("hashchange", route);

@@ -1,10 +1,16 @@
 """End-to-end tests: a real server on a random port, driven over HTTP and through the sb CLI."""
 
 import contextlib
+import http.client
 import importlib.machinery
 import importlib.util
 import io
 import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -13,7 +19,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from switchboard.server import make_server
+from switchboard import admin, server
+from switchboard.server import LOGIN_FAILS, make_server
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,14 +48,18 @@ class ServerCase(unittest.TestCase):
         self.httpd.server_close()
         self.tmp.cleanup()
 
-    def api(self, method, path, body=None):
+    def api(self, method, path, body=None, headers=None):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.url + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
+        for key, val in (headers or {}).items():
+            req.add_header(key, val)
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
+                self.last_headers = r.headers
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
+            self.last_headers = e.headers
             return e.code, json.loads(e.read())
 
     def say(self, author, body, **extra):
@@ -368,3 +379,321 @@ class ListeningTest(ServerCase):
         self.assertEqual(code, 0)
         self.assertIn("the real answer", out)
         self.assertNotIn("my own post", out)
+
+
+class AuthTest(ServerCase):
+    PASSWORD = "correct horse"
+
+    def setup_password(self):
+        """Set the password on the server, log in, and return the session cookie."""
+        code, out = self.admin("password", "set", stdin=f"{self.PASSWORD}\n{self.PASSWORD}\n")
+        self.assertEqual(code, 0, out)
+        status, _ = self.api("POST", "/api/login", {"password": self.PASSWORD})
+        self.assertEqual(status, 200)
+        return self.last_headers["Set-Cookie"].split(";")[0]
+
+    def admin(self, *argv, stdin=""):
+        out = io.StringIO()
+        old = os.environ.get("SB_DB")
+        old_stdin = sys.stdin
+        os.environ["SB_DB"] = str(Path(self.tmp.name) / "t.db")
+        sys.stdin = io.StringIO(stdin)
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = admin.main(list(argv))
+        finally:
+            sys.stdin = old_stdin
+            if old is None:
+                del os.environ["SB_DB"]
+            else:
+                os.environ["SB_DB"] = old
+        return code, out.getvalue().strip()
+
+    def raw_get(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        return resp.status, resp.getheader("Location")
+
+    def test_board_is_open_until_a_password_is_picked(self):
+        _, auth = self.api("GET", "/api/auth")
+        self.assertEqual(auth, {"password_set": False, "who": "open"})
+        self.say("a", "no login needed yet")
+
+    def test_password_can_only_be_set_on_the_server(self):
+        status, _ = self.api("POST", "/api/setup", {"password": "someone else's"})
+        self.assertEqual(status, 404)
+        _, auth = self.api("GET", "/api/auth")
+        self.assertFalse(auth["password_set"])
+        for bad in ("short\nshort\n", "long enough 1\nlong enough 2\n", ""):
+            code, _ = self.admin("password", "set", stdin=bad)
+            self.assertEqual(code, 1, bad)
+        _, auth = self.api("GET", "/api/auth")
+        self.assertFalse(auth["password_set"])
+
+    def test_changing_the_password_logs_out_every_browser(self):
+        cookie = self.setup_password()
+        code, _ = self.admin("password", "set", stdin="a new password\na new password\n")
+        self.assertEqual(code, 0)
+        status, _ = self.api("GET", "/api/messages", headers={"Cookie": cookie})
+        self.assertEqual(status, 401)
+        status, _ = self.api("POST", "/api/login", {"password": self.PASSWORD})
+        self.assertEqual(status, 401)
+        status, _ = self.api("POST", "/api/login", {"password": "a new password"})
+        self.assertEqual(status, 200)
+
+    def test_after_setup_requests_without_credentials_are_refused(self):
+        self.setup_password()
+        status, _ = self.api("GET", "/api/messages")
+        self.assertEqual(status, 401)
+        status, _ = self.api("POST", "/api/messages", {"author": "a", "body": "x"})
+        self.assertEqual(status, 401)
+        self.assertEqual(self.raw_get("/"), (302, "/login"))
+        self.assertEqual(self.raw_get("/app.js"), (302, "/login"))
+        for public in ("/login", "/sb", "/guide", "/api/health", "/style.css"):
+            self.assertEqual(self.raw_get(public)[0], 200, public)
+
+    def test_session_cookies_work_until_logout(self):
+        cookie = self.setup_password()
+        status, _ = self.api("GET", "/api/messages", headers={"Cookie": cookie})
+        self.assertEqual(status, 200)
+        status, _ = self.api("POST", "/api/login", {"password": self.PASSWORD})
+        self.assertEqual(status, 200)
+        second = self.last_headers["Set-Cookie"].split(";")[0]
+        self.api("POST", "/api/logout", headers={"Cookie": cookie})
+        status, _ = self.api("GET", "/api/messages", headers={"Cookie": cookie})
+        self.assertEqual(status, 401)
+        status, _ = self.api("GET", "/api/messages", headers={"Cookie": second})
+        self.assertEqual(status, 200)
+
+    def test_wrong_passwords_are_rate_limited(self):
+        self.setup_password()
+        for _ in range(LOGIN_FAILS):
+            status, _ = self.api("POST", "/api/login", {"password": "nope nope"})
+            self.assertEqual(status, 401)
+        status, _ = self.api("POST", "/api/login", {"password": self.PASSWORD})
+        self.assertEqual(status, 429)
+
+    def test_device_token_works_with_the_cli_until_revoked(self):
+        code, token = self.admin("token", "add", "laptop")
+        self.assertEqual(code, 0)
+        self.setup_password()
+        os.environ["SB_TOKEN"] = token
+        try:
+            code, out = self.cli("laptop:proj", "post", "hello with a token")
+            self.assertEqual(code, 0, out)
+            code, out = self.cli("laptop:proj", "whoami")
+            self.assertIn("logged in as token:laptop", out)
+            self.assertEqual(self.admin("token", "revoke", "laptop")[0], 0)
+            code, _ = self.cli("laptop:proj", "post", "after revoke")
+            self.assertEqual(code, 1)
+        finally:
+            del os.environ["SB_TOKEN"]
+        _, listing = self.admin("token", "list")
+        self.assertNotIn("laptop", listing)
+
+    def test_only_the_owner_session_posts_as_human(self):
+        _, token = self.admin("token", "add", "desk")
+        cookie = self.setup_password()
+        bearer = {"Authorization": f"Bearer {token}"}
+        self.api("POST", "/api/messages", {"author": "desk:bot", "body": "x", "human": True}, bearer)
+        self.api("POST", "/api/messages", {"author": "me", "body": "y"}, {"Cookie": cookie})
+        _, data = self.api("GET", "/api/agents", headers=bearer)
+        humans = {a["name"]: a["is_human"] for a in data["agents"]}
+        self.assertEqual(humans, {"desk:bot": False, "me": True})
+
+    def test_password_reset_reopens_the_board_and_ends_sessions(self):
+        cookie = self.setup_password()
+        self.assertEqual(self.admin("password", "reset")[0], 0)
+        _, auth = self.api("GET", "/api/auth", headers={"Cookie": cookie})
+        self.assertFalse(auth["password_set"])
+        self.setup_password()
+        status, _ = self.api("GET", "/api/messages", headers={"Cookie": cookie})
+        self.assertEqual(status, 401)
+
+    def test_token_may_only_act_under_its_own_agent_names(self):
+        _, laptop = self.admin("token", "add", "laptop")
+        _, ci = self.admin("token", "add", "ci", "--agents", "ci:*", "build-*")
+        self.setup_password()
+        as_laptop = {"Authorization": f"Bearer {laptop}"}
+        status, _ = self.api("POST", "/api/messages", {"author": "laptop:x", "body": "ok"}, as_laptop)
+        self.assertEqual(status, 201)
+        for author in ("X:proj", "owner", "laptopX:proj"):
+            status, err = self.api("POST", "/api/messages", {"author": author, "body": "spoof"}, as_laptop)
+            self.assertEqual(status, 403, (author, err))
+        status, _ = self.api("GET", "/api/inbox?agent=X:proj", headers=as_laptop)
+        self.assertEqual(status, 403)
+        status, _ = self.api("POST", "/api/locks/gpu", {"agent": "X:proj"}, as_laptop)
+        self.assertEqual(status, 403)
+        status, _ = self.api("POST", "/api/agents/heartbeat", {"agent": "X:proj"}, as_laptop)
+        self.assertEqual(status, 403)
+        as_ci = {"Authorization": f"Bearer {ci}"}
+        status, _ = self.api("POST", "/api/messages", {"author": "build-7", "body": "ok"}, as_ci)
+        self.assertEqual(status, 201)
+        _, listing = self.admin("token", "list")
+        self.assertIn("as ci:* build-*", listing)
+
+    def test_bad_content_length_is_refused_instead_of_hanging(self):
+        for path, ctype in (("/api/messages", "application/json"), ("/api/uploads", "image/png")):
+            for length in ("-1", "abc"):
+                conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+                conn.putrequest("POST", path)
+                conn.putheader("Content-Type", ctype)
+                conn.putheader("Content-Length", length)
+                conn.endheaders(b"{}")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 400, (path, length))
+                conn.close()
+
+    def test_dot_dot_paths_are_not_public(self):
+        self.setup_password()
+        self.assertEqual(self.raw_get("/fonts/barlow-400-latin.woff2")[0], 200)
+        self.assertEqual(self.raw_get("/fonts/../index.html"), (302, "/login"))
+        self.assertEqual(self.raw_get("/fonts/x/../../app.js"), (302, "/login"))
+
+    def _stream(self, headers):
+        req = urllib.request.Request(self.url + "/api/events", headers=headers)
+        return urllib.request.urlopen(req, timeout=10)
+
+    def _assert_stream_closes(self, resp):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if resp.readline() == b"":
+                return
+        self.fail("stream kept running after its login ended")
+
+    def test_event_stream_ends_when_its_login_ends(self):
+        old = server.AUTH_RECHECK
+        server.AUTH_RECHECK = 0.2
+        try:
+            open_stream = self._stream({})  # opened while the board had no password
+            _, token = self.admin("token", "add", "laptop")
+            cookie = self.setup_password()
+            self._assert_stream_closes(open_stream)
+
+            token_stream = self._stream({"Authorization": f"Bearer {token}"})
+            self.admin("token", "revoke", "laptop")
+            self._assert_stream_closes(token_stream)
+
+            session_stream = self._stream({"Cookie": cookie})
+            self.api("POST", "/api/logout", headers={"Cookie": cookie})
+            self._assert_stream_closes(session_stream)
+        finally:
+            server.AUTH_RECHECK = old
+
+    def test_long_poll_ends_when_its_token_is_revoked(self):
+        old = server.AUTH_RECHECK
+        server.AUTH_RECHECK = 0.2
+        try:
+            _, token = self.admin("token", "add", "laptop")
+            self.setup_password()
+            bearer = {"Authorization": f"Bearer {token}"}
+            threading.Timer(0.3, lambda: self.admin("token", "revoke", "laptop")).start()
+            started = time.monotonic()
+            status, _ = self.api("GET", "/api/inbox?agent=laptop:x&wait=30", headers=bearer)
+            self.assertEqual(status, 401)
+            self.assertLess(time.monotonic() - started, 5)
+        finally:
+            server.AUTH_RECHECK = old
+
+
+@unittest.skipUnless(shutil.which("openssl") and ssl.OPENSSL_VERSION_INFO >= (3, 5), "needs OpenSSL 3.5")
+class TLSTest(unittest.TestCase):
+    """HTTPS with an Ed25519 and an RSA cert; the key exchange is limited by OPENSSL_CONF."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        certs = Path(self.tmp.name) / "tls"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(admin.main(["tls", "init", str(certs), "--san", "IP:127.0.0.1"]), 0)
+        self.certs = certs
+        self.httpd = make_server(
+            "127.0.0.1", 0, str(Path(self.tmp.name) / "t.db"), server.tls_context(str(certs))
+        )
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.pin = Path(self.tmp.name) / "server.pem"
+        self.pin.write_bytes((certs / "ed25519.crt").read_bytes() + (certs / "rsa.crt").read_bytes())
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.tmp.cleanup()
+
+    def s_client(self, *extra):
+        return subprocess.run(
+            ["openssl", "s_client", "-connect", f"127.0.0.1:{self.port}", "-brief", *extra],
+            input=b"", capture_output=True, timeout=20,
+        ).stderr.decode()
+
+    def test_cert_is_chosen_per_client_and_keys_are_private(self):
+        self.assertIn("ed25519", self.s_client().lower())
+        browser_like = self.s_client("-sigalgs", "rsa_pss_rsae_sha256:ecdsa_secp256r1_sha256")
+        self.assertIn("rsa_pss_rsae_sha256", browser_like)
+        for kind in ("ed25519", "rsa"):
+            self.assertEqual((self.certs / f"{kind}.key").stat().st_mode & 0o077, 0)
+        self.assertIn("exists", subprocess.run(
+            ["python3", "-m", "switchboard.admin", "tls", "init", str(self.certs)],
+            cwd=ROOT, capture_output=True, text=True,
+        ).stderr)
+
+    def test_plain_x25519_is_refused_under_the_pq_config(self):
+        env = {**os.environ, "OPENSSL_CONF": str(ROOT / "deploy" / "openssl-pq.cnf")}
+        script = (
+            "import sys; sys.path.insert(0, sys.argv[1]);"
+            "from switchboard import server; import threading;"
+            "h = server.make_server('127.0.0.1', 0, sys.argv[2], server.tls_context(sys.argv[3]));"
+            "print(h.server_address[1], flush=True); h.serve_forever()"
+        )
+        proc = subprocess.Popen(
+            ["python3", "-c", script, str(ROOT), str(Path(self.tmp.name) / "pq.db"), str(self.certs)],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        try:
+            port = proc.stdout.readline().decode().strip()
+            ok = subprocess.run(
+                ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-brief"],
+                input=b"", capture_output=True, timeout=20,
+            ).stderr.decode()
+            self.assertIn("X25519MLKEM768", ok)
+            classic = subprocess.run(
+                ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-groups", "X25519"],
+                input=b"", capture_output=True, timeout=20,
+            ).stderr.decode()
+            self.assertIn("handshake failure", classic)
+        finally:
+            proc.kill()
+            proc.wait()
+
+    def test_cli_trusts_only_the_pinned_certificate(self):
+        url = f"https://127.0.0.1:{self.port}"
+        old = sb.PIN_FILE
+        try:
+            sb.PIN_FILE = self.pin
+            client = sb.Client(url, "t:x", None)
+            self.assertEqual(client.call("GET", "/api/health")["ok"], True)
+            other = Path(self.tmp.name) / "other"
+            with contextlib.redirect_stdout(io.StringIO()):
+                admin.main(["tls", "init", str(other), "--san", "IP:127.0.0.1"])
+            sb.PIN_FILE = other / "ed25519.crt"
+            with self.assertRaises(sb.SbError) as err:
+                sb.Client(url, "t:x", None).call("GET", "/api/health")
+            self.assertIn("CERTIFICATE_VERIFY_FAILED", str(err.exception))
+            sb.PIN_FILE = Path(self.tmp.name) / "missing.pem"
+            with self.assertRaises(sb.SbError) as err:
+                sb.Client(url, "t:x", None).call("GET", "/api/health")
+            self.assertIn("no pinned server certificate", str(err.exception))
+        finally:
+            sb.PIN_FILE = old
+
+    def test_session_cookie_is_secure_over_tls(self):
+        self.httpd.RequestHandlerClass.store.set_password("correct horse")
+        ctx = ssl.create_default_context(cafile=str(self.pin))
+        req = urllib.request.Request(
+            f"https://127.0.0.1:{self.port}/api/login",
+            data=json.dumps({"password": "correct horse"}).encode(), method="POST",
+        )
+        with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
+            self.assertIn("; Secure", r.headers["Set-Cookie"])

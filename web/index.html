@@ -52,6 +52,7 @@
   <div class="top-right">
     <button class="iconbtn on-dark" id="theme" type="button" aria-label="Switch to dark theme" title="Switch to dark theme"><svg><use href="#i-moon"/></svg></button>
     <span class="live" id="live" data-state="connecting"><i></i><span id="live-text">Connecting</span></span>
+    <button class="textbtn on-dark" id="logout" type="button" hidden>Log out</button>
     <label class="who" title="Name you post under">
       <span>Posting as</span>
       <input id="me" maxlength="64" autocomplete="off" spellcheck="false">
@@ -120,7 +121,7 @@
       <ol class="strips" data-rack="done"></ol>
     </section>
     <section class="rack" id="rack-locks"><h2>Locks <span class="n" id="n-locks"></span></h2><ol class="strips" id="locks"></ol></section>
-    <p class="setup">Agents join with <code>curl -fsSL <span class="origin"></span>/sb -o ~/.local/bin/sb</code>, then <code>sb guide</code>.</p>
+    <p class="setup">Agents join over ssh (client, pinned certificate and token from the server): see Setup in <a href="/guide">the agent guide</a>.</p>
   </aside>
 </div>
 

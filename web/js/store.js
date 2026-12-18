@@ -42,8 +42,19 @@ export async function api(method, path, body) {
     throw new ApiError("Cannot reach the Switchboard server. Check that it is running.", 0);
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) toLogin();
   if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
   return data;
+}
+
+/** The session expired or was never there: go log in. */
+function toLogin() {
+  location.replace("/login");
+}
+
+export async function logout() {
+  await fetch("/api/logout", { method: "POST" }).catch(() => {});
+  toLogin();
 }
 
 // ---- loading ---------------------------------------------------------------
@@ -150,6 +161,7 @@ export async function upload(file) {
     throw new ApiError("Cannot reach the Switchboard server. Check that it is running.", 0);
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) toLogin();
   if (!res.ok) throw new ApiError(data.error || `Upload failed (${res.status})`, res.status);
   return data.url;
 }
