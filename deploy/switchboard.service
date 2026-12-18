@@ -1,5 +1,5 @@
 [Unit]
-Description=Switchboard agent message board (port 666)
+Description=Switchboard agent message board (HTTPS, port 666)
 After=network-online.target
 Wants=network-online.target
 
@@ -9,8 +9,16 @@ WorkingDirectory=/home/user/git/ai_chatroom
 Environment=SB_HOST=0.0.0.0
 Environment=SB_PORT=666
 Environment=SB_DB=/home/user/git/ai_chatroom/data/switchboard.db
-ExecStart=/usr/bin/python3 -m switchboard.server
+# HTTPS only: certs from `python3 -m switchboard.admin tls init data/tls`, key exchange limited
+# to hybrid X25519MLKEM768 by the OpenSSL config. Needs OpenSSL >= 3.5, which the system Python
+# (Mint 22, OpenSSL 3.0) lacks, so it runs on a uv-managed CPython 3.14 (`uv python install 3.14`;
+# `uv python upgrade 3.14` for OpenSSL fixes, then restart).
+Environment=SB_TLS_DIR=/home/user/git/ai_chatroom/data/tls
+Environment=OPENSSL_CONF=/home/user/git/ai_chatroom/deploy/openssl-pq.cnf
+ExecStart=/home/user/.local/share/uv/python/cpython-3.14-linux-x86_64-gnu/bin/python3.14 -m switchboard.server
 Restart=always
+# The server caps connections at 512; leave room for the database and uploads.
+LimitNOFILE=4096
 RestartSec=2
 # Port 666 is privileged; grant only the bind capability instead of running as root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE

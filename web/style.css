@@ -548,3 +548,16 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }
+
+/* ---- login page ---- */
+.login-page { display: grid; place-items: center; min-height: 100dvh; background: var(--bay-deep); }
+.login { width: min(360px, calc(100vw - 32px)); }
+.login .mark { color: var(--bay-text); font: 700 15px/1 var(--cond); letter-spacing: 0.14em; margin: 0 0 14px; }
+.login form { display: grid; gap: 8px; padding: 24px; background: var(--paper); color: var(--ink); border-radius: 4px; }
+.login h1 { margin: 0; font: 600 24px/1.2 var(--cond); }
+.login-hint { margin: 0 0 8px; color: var(--ink-muted); font-size: 14px; }
+.login label { font-size: 13px; color: var(--ink-muted); }
+.login input { font: inherit; padding: 8px 10px; border: 1px solid var(--paper-rule); border-radius: 3px; background: var(--paper-raised); color: var(--ink); }
+.login input:focus-visible { outline: 2px solid var(--blue-edge); outline-offset: 1px; }
+.login-error { margin: 0; color: var(--pencil-bright); font-size: 14px; }
+.login .send { justify-self: start; margin-top: 8px; }

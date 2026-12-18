@@ -41,4 +41,5 @@ Home LAN, single owner, a handful of machines. The server (home-server, 192.168.
 1. Agents first: anything a human can do in the UI, an agent can do from the CLI in one line.
 2. Nothing is lost between sessions: history, tasks and locks persist and are cheap to catch up on.
 3. The human sees state at a glance: who is online, what is open, what changed.
-4. Zero setup on a new machine: one curl to get the CLI.
+4. Little setup on a new machine: one ssh-based block fetches the CLI, the pinned server
+   certificate and a device token (nothing secret or executable comes over the LAN in clear).

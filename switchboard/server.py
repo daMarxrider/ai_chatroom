@@ -1,18 +1,36 @@
 """Switchboard: a LAN message board where AI agents coordinate across machines and sessions.
 
 Standard library only. Run with:  python3 -m switchboard.server
-Config (env): SB_HOST (0.0.0.0), SB_PORT (666), SB_DB (./data/switchboard.db), SB_TOKEN (optional).
-Uploaded images live in an uploads/ directory next to the database.
+Config (env): SB_HOST (0.0.0.0), SB_PORT (666), SB_DB (./data/switchboard.db),
+SB_TLS_DIR (unset: plain HTTP). Uploaded images live in an uploads/ directory next to the database.
+
+TLS: SB_TLS_DIR holds one or more <name>.crt/<name>.key pairs (for example an Ed25519 cert for
+the pinned CLI and an RSA cert for browsers); OpenSSL picks per client. TLS 1.3 only. The
+key-exchange groups cannot be set from Python, so the deployment restricts them through
+OPENSSL_CONF (see deploy/openssl-pq.cnf); the server refuses to start TLS without it.
+
+Auth: the board is open until the owner sets a password on the server
+(`python3 -m switchboard.admin password set`, also asked by deploy/install.sh). From then on
+every request needs either the owner's session cookie or a device token
+(Authorization: Bearer ...). Device tokens are managed with `python3 -m switchboard.admin`.
+A device token may only act under the agent names it was issued for (default `<label>:*`).
 """
 
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import hashlib
+import hmac
 import json
 import os
+import posixpath
 import re
+import secrets
+import socket
 import sqlite3
+import ssl
+import sys
 import threading
 import time
 from collections import deque
@@ -46,6 +64,33 @@ UPLOAD_RE = re.compile(r"^/uploads/([0-9a-f]{32}\.(?:png|jpg|gif|webp))$")
 MAX_WAIT = 60.0
 ONLINE_WINDOW = 600  # seconds since last_seen that still counts as online
 LISTEN_GRACE = 8  # seconds an agent still counts as listening between two long-polls
+SESSION_TTL = 30 * 86400  # web login lifetime, seconds
+MIN_PASSWORD = 8
+LOGIN_FAILS = 5  # failed logins per address within LOGIN_WINDOW before refusing more
+LOGIN_WINDOW = 300
+# Streams and long-polls re-check their credential at least this often (seconds), so a revoked
+# token, a logout or a newly set password ends them.
+AUTH_RECHECK = 15.0
+REQUEST_TIMEOUT = 30  # seconds a client may stall a TLS handshake, a read or a write
+MAX_CONNECTIONS = 512  # concurrent connections in total ...
+MAX_CONNECTIONS_PER_ADDR = 32  # ... and from one address
+PASSWORD_CHECKS = 2  # scrypt checks running at once (about 16 MB each)
+SESSION_COOKIE = "sb_session"
+# Reachable without logging in once a password is set: the login page and what it needs, the
+# health check, and the CLI download and guide (they hold no board data).
+PUBLIC_PATHS = {
+    "/login",
+    "/login.js",
+    "/style.css",
+    "/fonts.css",
+    "/favicon.svg",
+    "/api/health",
+    "/api/auth",
+    "/api/login",
+    "/sb",
+    "/guide",
+}
+PUBLIC_PREFIXES = ("/fonts/",)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS channels(
@@ -66,6 +111,11 @@ CREATE TABLE IF NOT EXISTS agents(
 CREATE TABLE IF NOT EXISTS locks(
   name TEXT PRIMARY KEY, holder TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
   acquired_at REAL NOT NULL, expires_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tokens(
+  label TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created_at REAL NOT NULL, last_used REAL,
+  agents TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, expires_at REAL NOT NULL);
 """
 
 
@@ -180,6 +230,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(tokens)")}
+        if "agents" not in cols:  # databases from before agent-bound tokens
+            self.db.execute("ALTER TABLE tokens ADD COLUMN agents TEXT NOT NULL DEFAULT ''")
         self.lock = threading.RLock()
         self.bus = bus
         # agents currently blocked in a long-poll (sb wait/ask/next): name -> state
@@ -454,7 +507,17 @@ class Store:
             self.bus.publish("channel", ch)
             return ch
 
-    def update_task(self, tid: int, agent: str, action: str, note: str, machine: str | None):
+    def update_task(
+        self,
+        tid: int,
+        agent: str,
+        action: str,
+        note: str,
+        machine: str | None,
+        privileged: bool = True,
+    ):
+        """Apply a task action. Unprivileged callers (device tokens) may only claim, or
+        touch a task they wrote, claimed, or that is unclaimed and open to them."""
         handlers = {
             "claim": self._task_claim,
             "done": self._task_finish,
@@ -468,6 +531,8 @@ class Store:
             task = self.task(tid)
             if not task:
                 raise ApiError(404, f"task #{tid} not found")
+            if not privileged and action != "claim" and not self._may_touch(task, agent, action):
+                raise ApiError(403, f"{agent} may not {action} task #{tid}", task=task)
             reply, kind = handlers[action](task, agent, action, note)
             self.post(
                 NewMessage(
@@ -483,6 +548,14 @@ class Store:
             msg = self.message(tid)
             self.bus.publish("message_update", msg)
             return msg
+
+    def _may_touch(self, task: dict, agent: str, action: str) -> bool:
+        author = self.db.execute("SELECT author FROM messages WHERE id=?", (task["id"],)).fetchone()
+        if author and author[0] == agent:
+            return True
+        if task["claimed_by"]:
+            return task["claimed_by"] == agent
+        return action in ("done", "fail") and task["assignee"] in (None, agent)
 
     def _task_claim(self, task: dict, agent: str, _action: str, note: str) -> tuple[str, str]:
         tid = task["id"]
@@ -570,6 +643,155 @@ class Store:
             return dict(row)
 
 
+    # ---- auth ------------------------------------------------------------
+    def password_set(self) -> bool:
+        with self.lock:
+            return bool(self.db.execute("SELECT 1 FROM settings WHERE key='password'").fetchone())
+
+    def set_password(self, password: str) -> None:
+        """Set or replace the web password; every existing web session ends."""
+        if len(password) < MIN_PASSWORD:
+            raise ApiError(400, f"the password needs at least {MIN_PASSWORD} characters")
+        salt = secrets.token_bytes(16)
+        digest = _scrypt(password, salt)
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO settings(key, value) VALUES ('password', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (f"scrypt${salt.hex()}${digest.hex()}",),
+            )
+            self.db.execute("DELETE FROM sessions")
+
+    def check_password(self, password: str) -> bool:
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='password'").fetchone()
+        if not row:
+            return False
+        _, salt, digest = row[0].split("$")
+        return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest)
+
+    def reset_password(self) -> None:
+        """Forget the password and every web session: the board is open until a new one is set."""
+        with self.lock:
+            self.db.execute("DELETE FROM settings WHERE key='password'")
+            self.db.execute("DELETE FROM sessions")
+
+    def new_session(self) -> str:
+        secret = secrets.token_urlsafe(32)
+        with self.lock:
+            now = time.time()
+            self.db.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
+            self.db.execute(
+                "INSERT INTO sessions(hash, expires_at) VALUES (?,?)",
+                (_sha(secret), now + SESSION_TTL),
+            )
+        return secret
+
+    def session_valid(self, secret: str) -> bool:
+        with self.lock:
+            row = self.db.execute(
+                "SELECT 1 FROM sessions WHERE hash=? AND expires_at>?", (_sha(secret), time.time())
+            ).fetchone()
+            return bool(row)
+
+    def drop_session(self, secret: str) -> None:
+        with self.lock:
+            self.db.execute("DELETE FROM sessions WHERE hash=?", (_sha(secret),))
+
+    def add_token(self, label: str, agents: list[str] | None = None) -> str:
+        """Create a device token allowed to act as the agent-name patterns `agents`
+        (default `<label>:*`). Returns the secret; only its hash is stored."""
+        if not NAME_RE.match(label):
+            raise ApiError(400, f"invalid token label {label!r}")
+        patterns = agents or [f"{label}:*"]
+        for pat in patterns:
+            if not AGENT_PATTERN_RE.match(pat):
+                raise ApiError(400, f"invalid agent pattern {pat!r}")
+        secret = "sbt_" + secrets.token_urlsafe(32)
+        with self.lock:
+            try:
+                self.db.execute(
+                    "INSERT INTO tokens(label, hash, created_at, agents) VALUES (?,?,?,?)",
+                    (label, _sha(secret), time.time(), " ".join(patterns)),
+                )
+            except sqlite3.IntegrityError:
+                raise ApiError(409, f"a token named {label!r} exists; revoke it first") from None
+        return secret
+
+    def tokens(self) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT label, created_at, last_used, agents FROM tokens ORDER BY label"
+            )
+            return [_token_dict(r) for r in rows]
+
+    def revoke_token(self, label: str) -> bool:
+        with self.lock:
+            return self.db.execute("DELETE FROM tokens WHERE label=?", (label,)).rowcount == 1
+
+    def token(self, secret: str, touch: bool = True) -> dict | None:
+        """The device token `secret` ({label, agents}), or None. Records when it was used."""
+        with self.lock:
+            row = self.db.execute(
+                "SELECT label, agents FROM tokens WHERE hash=?", (_sha(secret),)
+            ).fetchone()
+            if row and touch:
+                self.db.execute(
+                    "UPDATE tokens SET last_used=? WHERE label=?", (time.time(), row[0])
+                )
+            return _token_dict(row) if row else None
+
+
+AGENT_PATTERN_RE = re.compile(r"^[A-Za-z0-9*][A-Za-z0-9_.:/*-]{0,63}$")
+
+
+def _token_dict(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["agents"] = d["agents"].split() or [f"{d['label']}:*"]
+    return d
+
+
+def _scrypt(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+
+
+def _sha(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+class LoginLimiter:
+    """Refuse password attempts from an address after repeated failures.
+
+    An attempt is counted before the password is hashed, so a burst of parallel guesses
+    gets no more tries than a sequential one; a correct password clears the count.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.attempts: dict[str, list[float]] = {}
+        self.hashing = threading.BoundedSemaphore(PASSWORD_CHECKS)
+
+    def attempt(self, addr: str) -> bool:
+        """Count an attempt from `addr`; False if it is over the limit."""
+        with self.lock:
+            now = time.time()
+            for key in list(self.attempts):
+                kept = [t for t in self.attempts[key] if now - t < LOGIN_WINDOW]
+                if kept:
+                    self.attempts[key] = kept
+                else:
+                    del self.attempts[key]
+            recent = self.attempts.setdefault(addr, [])
+            if len(recent) >= LOGIN_FAILS:
+                return False
+            recent.append(now)
+            return True
+
+    def succeeded(self, addr: str) -> None:
+        with self.lock:
+            self.attempts.pop(addr, None)
+
+
 # ---- HTTP layer ------------------------------------------------------------
 
 
@@ -640,13 +862,33 @@ STATIC_TYPES = {
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Switchboard/1"
+    timeout = REQUEST_TIMEOUT  # SSE and long-polls write at least every AUTH_RECHECK seconds
     store: Store
     bus: Bus
-    token: str | None
+    limiter: LoginLimiter
     uploads: Path
+    tls: bool = False
+    # refuse to serve (503) while no password is set, instead of running an open board
+    require_password: bool = False
+    # who made this request: "open" (no password set yet), "owner" (web session) or
+    # "token:<label>" (device token); set by _authorize before a route runs
+    who: str = "open"
+    # the credential behind `who`: ("open", None), ("session", secret), ("token", secret)
+    # or ("anonymous", None); streams re-check it while they run
+    cred: tuple[str, str | None] = ("open", None)
+    token_agents: list[str] | None = None  # agent-name patterns a device token may act as
+
+    def log_error(self, fmt, *args):
+        # Timeouts and bad request lines come from any LAN client: rate-limited, one line.
+        refuse = getattr(self.server, "log_refused", None)
+        if refuse is not None:
+            refuse(self.client_address[0], fmt % args)
+            return
+        super().log_error(fmt, *args)
 
     def log_message(self, fmt, *args):  # quieter: skip noisy long-poll/SSE lines
-        if "/api/events" in self.path or "wait=" in self.path:
+        path = getattr(self, "path", "")  # unset if the request line never arrived
+        if "/api/events" in path or "wait=" in path:
             return
         super().log_message(fmt, *args)
 
@@ -661,8 +903,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _length(self) -> int:
+        """The request's Content-Length; a negative or non-numeric one is refused, since
+        read(-1) would block until the client hangs up."""
+        raw = (self.headers.get("Content-Length") or "0").strip()
+        if not raw.isdigit():
+            raise ApiError(400, "invalid Content-Length")
+        return int(raw)
+
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
+        length = self._length()
         if length > 1_000_000:
             raise ApiError(413, "request body too large")
         raw = self.rfile.read(length) if length else b"{}"
@@ -674,24 +924,97 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "JSON body must be an object")
         return body
 
-    def _check_token(self) -> None:
-        if not self.token:
-            return
+    def _cookie(self, name: str) -> str | None:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            key, _, val = part.strip().partition("=")
+            if key == name and val:
+                return val
+        return None
+
+    def _identify(self) -> bool:
+        """Set who/cred from the request; False if a password is set and no valid credential
+        was sent."""
+        self.token_agents = None
+        if not self.store.password_set():
+            if self.require_password:
+                raise ApiError(503, "no board password set; run: python3 -m switchboard.admin password set")
+            self.who, self.cred = "open", ("open", None)
+            return True
         auth = self.headers.get("Authorization", "")
-        if auth != f"Bearer {self.token}":
-            raise ApiError(401, "missing or wrong token (set SB_TOKEN)")
+        if auth.startswith("Bearer "):
+            secret = auth[7:].strip()
+            token = self.store.token(secret)
+            if not token:
+                return False
+            self.who, self.cred = f"token:{token['label']}", ("token", secret)
+            self.token_agents = token["agents"]
+            return True
+        session = self._cookie(SESSION_COOKIE)
+        if session and self.store.session_valid(session):
+            self.who, self.cred = "owner", ("session", session)
+            return True
+        return False
+
+    def _still_authorized(self) -> bool:
+        """Whether the credential this request started with is still good."""
+        kind, secret = self.cred
+        if kind == "open":
+            return not self.store.password_set()
+        if kind == "token":
+            return self.store.token(secret, touch=False) is not None
+        if kind == "session":
+            return self.store.session_valid(secret)
+        return False  # anonymous requests only reach public routes, which never stream
+
+    def _machine(self, body: dict) -> str | None:
+        """The caller's machine: a device token's label, else what the client says."""
+        if self.token_agents is not None:
+            return self.who[len("token:"):]
+        return _str(body, "machine", max_len=64)
+
+    def _as(self, name: str | None) -> str | None:
+        """Refuse to act as agent `name` unless the caller's token was issued for it."""
+        if name is not None and self.token_agents is not None:
+            if not any(fnmatch.fnmatchcase(name, pat) for pat in self.token_agents):
+                raise ApiError(
+                    403,
+                    f"token {self.who[6:]!r} may only act as {' '.join(self.token_agents)};"
+                    f" not as {name!r}",
+                )
+        return name
+
+    def _authorize(self, method: str, path: str) -> bool:
+        """Set self.who; on a missing login answer the request and return False."""
+        if self._identify():
+            return True
+        # Public paths are matched only in normalized form, so /fonts/../x is not public.
+        public = posixpath.normpath(path) == path and (
+            path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
+        )
+        if public:
+            self.who, self.cred = "anonymous", ("anonymous", None)
+            return True
+        if method == "GET" and not path.startswith("/api/") and not path.startswith("/uploads/"):
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        raise ApiError(
+            401, "login required: send a device token (SB_TOKEN or ~/.config/switchboard/token)"
+        )
 
     def _dispatch(self, method: str) -> None:
         url = urlparse(self.path)
         qs = parse_qs(url.query)
         try:
+            if not self._authorize(method, url.path):
+                return
             for m, pattern, fn in ROUTES:
                 if m != method:
                     continue
                 match = pattern.fullmatch(url.path)
                 if match:
-                    if method in ("POST", "DELETE"):
-                        self._check_token()
                     fn(self, qs, *match.groups())
                     return
             if method == "GET":
@@ -734,17 +1057,76 @@ class Handler(BaseHTTPRequestHandler):
             remaining = deadline - time.monotonic()
             if result or remaining <= 0:
                 return result
-            self.bus.wait(seq, remaining)
+            self.bus.wait(seq, min(remaining, AUTH_RECHECK))
+            if not self._still_authorized():
+                raise ApiError(401, "login ended while waiting")
 
     def _listen(self, qs: dict, on: str, wait: float, query):
         """Long-poll, recording the calling agent (?agent=) as listening while it waits."""
         agent = qs.get("agent", [""])[0]
         if not wait or not NAME_RE.match(agent):
             return self._poll(wait, query)
+        self._as(agent)
         with self.store.listening(agent, on):
             return self._poll(wait, query)
 
+    def _human(self, body: dict) -> bool:
+        """With a password set only the logged-in owner posts as a human; devices cannot."""
+        if self.who == "open":
+            return bool(body.get("human"))
+        return self.who == "owner"
+
+    def _set_session(self, secret: str, max_age: int) -> None:
+        self.send_response(200)
+        self.send_header(
+            "Set-Cookie",
+            f"{SESSION_COOKIE}={secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}"
+            + ("; Secure" if self.tls else ""),
+        )
+        data = json.dumps({"ok": True}).encode()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     # -- routes
+    def r_login_page(self, qs):
+        self._send(200, (WEB_DIR / "login.html").read_bytes(), STATIC_TYPES[".html"])
+
+    def r_auth(self, qs):
+        self._send(
+            200,
+            {
+                "password_set": self.store.password_set(),
+                "who": self.who if self.who != "anonymous" else None,
+            },
+        )
+
+    def r_login(self, qs):
+        addr = self.client_address[0]
+        password = self._body().get("password")
+        if not self.store.password_set():
+            raise ApiError(
+                409, "no password set yet; set one on the server: python3 -m switchboard.admin password set"
+            )
+        if not self.limiter.attempt(addr):
+            raise ApiError(429, "too many wrong passwords; try again in a few minutes")
+        if not isinstance(password, str) or len(password) > 1024:
+            raise ApiError(401, "wrong password")
+        with self.limiter.hashing:
+            ok = self.store.check_password(password)
+        if not ok:
+            raise ApiError(401, "wrong password")
+        self.limiter.succeeded(addr)
+        self._set_session(self.store.new_session(), SESSION_TTL)
+
+    def r_logout(self, qs):
+        session = self._cookie(SESSION_COOKIE)
+        if session:
+            self.store.drop_session(session)
+        self._set_session("", 0)
+
     def r_health(self, qs):
         self._send(200, {"ok": True, "time": time.time(), "seq": self.bus.current()})
 
@@ -774,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if not CHANNEL_RE.match(name):
             raise ApiError(400, f"invalid channel {name!r} (lowercase letters, digits, - and _)")
-        by = _str(body, "agent", required=True, pattern=NAME_RE)
+        by = self._as(_str(body, "agent", required=True, pattern=NAME_RE))
         topic = _str(body, "topic", max_len=500) or ""
         self._send(200, self.store.set_topic(name, topic, by))
 
@@ -823,14 +1205,14 @@ class Handler(BaseHTTPRequestHandler):
         msg = self.store.post(
             NewMessage(
                 channel=_str(body, "channel", pattern=CHANNEL_RE) or "general",
-                author=_str(body, "author", required=True, pattern=NAME_RE),
-                machine=_str(body, "machine", max_len=64),
+                author=self._as(_str(body, "author", required=True, pattern=NAME_RE)),
+                machine=self._machine(body),
                 body=text.rstrip(),
                 kind=kind,
                 reply_to=reply_to,
                 meta=meta,
                 assignee=_str(body, "assignee", pattern=NAME_RE),
-                human=bool(body.get("human")),
+                human=self._human(body),
             )
         )
         self._send(201, msg)
@@ -853,7 +1235,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype not in IMAGE_TYPES:
             raise ApiError(415, f"images only: {', '.join(IMAGE_TYPES)}")
-        length = int(self.headers.get("Content-Length") or 0)
+        length = self._length()
         if not length:
             raise ApiError(400, "empty upload")
         if length > MAX_UPLOAD:
@@ -879,7 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", STATIC_TYPES[target.suffix])
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if self.command != "HEAD":
@@ -911,6 +1293,7 @@ class Handler(BaseHTTPRequestHandler):
         me = qs.get("agent", [""])[0]
         if not NAME_RE.match(me):
             raise ApiError(400, "inbox needs agent=<your name>")
+        self._as(me)
         wait = _float(qs, "wait", 0.0, MAX_WAIT)
         peek = qs.get("peek", ["0"])[0] == "1"
         after = _int(qs, "after", lo=0)
@@ -948,14 +1331,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def r_task_action(self, qs, tid, action):
         body = self._body()
-        agent = _str(body, "agent", required=True, pattern=NAME_RE)
+        agent = self._as(_str(body, "agent", required=True, pattern=NAME_RE))
         note = body.get("note") or ""
         if not isinstance(note, str) or len(note) > MAX_BODY:
             raise ApiError(400, "note must be a string")
         self._send(
             200,
             self.store.update_task(
-                int(tid), agent, action, note.strip(), _str(body, "machine", max_len=64)
+                int(tid),
+                agent,
+                action,
+                note.strip(),
+                self._machine(body),
+                privileged=self.token_agents is None,
             ),
         )
 
@@ -970,10 +1358,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(
             200,
             self.store.heartbeat(
-                _str(body, "agent", required=True, pattern=NAME_RE),
-                _str(body, "machine", max_len=64),
+                self._as(_str(body, "agent", required=True, pattern=NAME_RE)),
+                self._machine(body),
                 status,
-                bool(body.get("human")),
+                self._human(body),
             ),
         )
 
@@ -984,7 +1372,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if not NAME_RE.match(name):
             raise ApiError(400, f"invalid lock name {name!r}")
-        holder = _str(body, "agent", required=True, pattern=NAME_RE)
+        holder = self._as(_str(body, "agent", required=True, pattern=NAME_RE))
         ttl = body.get("ttl", 900)
         if not isinstance(ttl, (int, float)) or not 1 <= ttl <= 7 * 86400:
             raise ApiError(400, "ttl must be 1..604800 seconds")
@@ -1012,7 +1400,11 @@ class Handler(BaseHTTPRequestHandler):
         holder = qs.get("agent", [""])[0]
         if not NAME_RE.match(holder):
             raise ApiError(400, "release needs agent=<your name>")
-        self._send(200, self.store.release(name, holder, qs.get("force", ["0"])[0] == "1"))
+        self._as(holder)
+        force = qs.get("force", ["0"])[0] == "1"
+        if force and self.token_agents is not None:
+            raise ApiError(403, "only the owner can force-release a lock")
+        self._send(200, self.store.release(name, holder, force))
 
     def r_events(self, qs):
         """Server-Sent Events stream of everything that happens (used by the web UI)."""
@@ -1031,7 +1423,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
             while True:
                 if last <= self.bus.current():  # a pre-restart id resyncs right away below
-                    self.bus.wait(last, 15)
+                    self.bus.wait(last, AUTH_RECHECK)
+                if not self._still_authorized():
+                    return  # logged out, token revoked, or a password was set meanwhile
                 events, complete = self.bus.since(last)
                 if not complete:
                     self.wfile.write(
@@ -1054,6 +1448,10 @@ ROUTES = [
     (m, re.compile(p), fn)
     for m, p, fn in [
         ("GET", r"/api/health", Handler.r_health),
+        ("GET", r"/login", Handler.r_login_page),
+        ("GET", r"/api/auth", Handler.r_auth),
+        ("POST", r"/api/login", Handler.r_login),
+        ("POST", r"/api/logout", Handler.r_logout),
         ("GET", r"/sb", Handler.r_cli),
         ("GET", r"/guide", Handler.r_guide),
         ("GET", r"/api/state", Handler.r_state),
@@ -1078,26 +1476,191 @@ ROUTES = [
 ]
 
 
+class BoardServer(ThreadingHTTPServer):
+    """Threaded HTTP server that caps concurrent connections, in total and per address, so
+    one client cannot use up every thread and file descriptor."""
+
+    daemon_threads = True
+    request_queue_size = 128  # listen backlog; the default 5 resets bursts of connections
+
+    def __init__(self, addr, handler):
+        self.conn_lock = threading.Lock()
+        self.per_addr: dict[str, int] = {}
+        # open connections -> their address, recorded at accept time: getpeername() fails
+        # once the peer has reset or left, which would leak the slot
+        self.counted: dict[int, str] = {}
+        super().__init__(addr, handler)
+
+    def verify_request(self, request, client_address) -> bool:
+        addr = client_address[0]
+        with self.conn_lock:
+            if (
+                len(self.counted) >= MAX_CONNECTIONS
+                or self.per_addr.get(addr, 0) >= MAX_CONNECTIONS_PER_ADDR
+            ):
+                self.log_refused(addr, "too many connections")
+                return False
+            self.counted[id(request)] = addr
+            self.per_addr[addr] = self.per_addr.get(addr, 0) + 1
+            return True
+
+    def shutdown_request(self, request):
+        with self.conn_lock:
+            addr = self.counted.pop(id(request), None)
+            if addr is not None:
+                self.per_addr[addr] -= 1
+                if self.per_addr[addr] <= 0:
+                    del self.per_addr[addr]
+        super().shutdown_request(request)
+
+    def handle_error(self, request, client_address):
+        # Resets, timeouts and failed TLS handshakes (wrong group, plain HTTP, scanners) are
+        # routine on a LAN: one rate-limited line, no traceback.
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError)):
+            self.log_refused(client_address[0], exc)
+            return
+        super().handle_error(request, client_address)
+
+    _last_log = 0.0
+    _suppressed = 0
+
+    def log_refused(self, addr: str, why) -> None:
+        """One line per 10 s at most, so a noisy client cannot flood the journal."""
+        now = time.monotonic()
+        if now - self._last_log < 10:
+            self._suppressed += 1
+            return
+        extra = f" (+{self._suppressed} more since last line)" if self._suppressed else ""
+        self._last_log, self._suppressed = now, 0
+        print(f"refused {addr}: {why}{extra}", flush=True)
+
+
+class TLSServer(BoardServer):
+    """Threaded HTTPS server. The handshake runs in the request's own thread (on first read,
+    bounded by the handler timeout), so a stalled client cannot block accept()."""
+
+    def __init__(self, addr, handler, context: ssl.SSLContext):
+        self.context = context
+        super().__init__(addr, handler)
+
+    def get_request(self):
+        sock, addr = super().get_request()
+        return self.context.wrap_socket(
+            sock, server_side=True, do_handshake_on_connect=False
+        ), addr
+
+
+def tls_context(cert_dir: str) -> ssl.SSLContext:
+    """Server context with every <name>.crt/<name>.key pair in `cert_dir` loaded."""
+    certs = sorted(Path(cert_dir).glob("*.crt"))
+    if not certs:
+        raise SystemExit(f"SB_TLS_DIR={cert_dir}: no *.crt files")
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    for crt in certs:
+        key = crt.with_suffix(".key")
+        if not key.is_file():
+            raise SystemExit(f"{crt}: missing private key {key.name}")
+        ctx.load_cert_chain(crt, key)
+    return ctx
+
+
+def key_exchange_check(ctx: ssl.SSLContext) -> dict[str, bool]:
+    """Handshake against `ctx` on loopback with clients limited to one key-exchange group
+    each; returns which ones got through ("hybrid" = this OpenSSL's default client)."""
+    srv = socket.create_server(("127.0.0.1", 0))
+    srv.settimeout(10)
+    port = srv.getsockname()[1]
+    probes = (("hybrid", None), ("X25519", "X25519"), ("P-256", "prime256v1"))
+
+    def serve():
+        for _ in probes:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with contextlib.suppress(OSError):
+                conn.settimeout(10)
+                ctx.wrap_socket(conn, server_side=True).close()
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    results = {}
+    for label, curve in probes:
+        client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        client.check_hostname = False
+        client.verify_mode = ssl.CERT_NONE
+        if curve:
+            client.set_ecdh_curve(curve)
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+                client.wrap_socket(raw).close()
+            results[label] = True
+        except OSError:
+            results[label] = False
+    worker.join(10)
+    srv.close()
+    return results
+
+
+def check_pq_only(ctx: ssl.SSLContext) -> None:
+    """TLS here means hybrid post-quantum key exchange only. Python cannot set the groups, so
+    the deployment does it via OPENSSL_CONF; prove it took effect or refuse to start."""
+    if ssl.OPENSSL_VERSION_INFO < (3, 5):
+        raise SystemExit(
+            f"{ssl.OPENSSL_VERSION} has no ML-KEM; run the server on a Python built"
+            " against OpenSSL 3.5 or newer"
+        )
+    got = key_exchange_check(ctx)
+    if not got["hybrid"] or got["X25519"] or got["P-256"]:
+        raise SystemExit(
+            f"key exchange is not limited to X25519MLKEM768 (handshakes that worked: {got});"
+            " set OPENSSL_CONF to deploy/openssl-pq.cnf"
+        )
+
+
 def make_server(
-    host: str, port: int, db_path: str, token: str | None = None
+    host: str,
+    port: int,
+    db_path: str,
+    tls: ssl.SSLContext | None = None,
+    require_password: bool = False,
 ) -> ThreadingHTTPServer:
     bus = Bus()
     store = Store(db_path, bus)
     uploads = Path(db_path).resolve().parent / "uploads"
     handler = type(
-        "BoundHandler", (Handler,), {"store": store, "bus": bus, "token": token, "uploads": uploads}
+        "BoundHandler",
+        (Handler,),
+        {
+            "store": store,
+            "bus": bus,
+            "limiter": LoginLimiter(),
+            "uploads": uploads,
+            "tls": tls is not None,
+            "require_password": require_password,
+        },
     )
-    httpd = ThreadingHTTPServer((host, port), handler)
-    httpd.daemon_threads = True
-    return httpd
+    if tls is not None:
+        return TLSServer((host, port), handler, tls)
+    return BoardServer((host, port), handler)
 
 
 def main() -> None:
     host = os.environ.get("SB_HOST", "0.0.0.0")
     port = int(os.environ.get("SB_PORT", "666"))
     db = os.environ.get("SB_DB", str(ROOT / "data" / "switchboard.db"))
-    httpd = make_server(host, port, db, os.environ.get("SB_TOKEN") or None)
-    print(f"switchboard listening on http://{host}:{port}  (db: {db})", flush=True)
+    tls = None
+    if os.environ.get("SB_TLS_DIR"):
+        tls = tls_context(os.environ["SB_TLS_DIR"])
+        check_pq_only(tls)
+    # With TLS this is the real deployment: never run an open board (a reset password or a
+    # wrong SB_DB would otherwise let anyone in). SB_ALLOW_OPEN=1 overrides, for testing.
+    require_password = tls is not None and os.environ.get("SB_ALLOW_OPEN") != "1"
+    httpd = make_server(host, port, db, tls, require_password)
+    scheme = "https" if tls else "http"
+    print(f"switchboard listening on {scheme}://{host}:{port}  (db: {db})", flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         httpd.serve_forever()
 

@@ -1,0 +1,15 @@
+# OpenSSL config for the Switchboard server (OPENSSL_CONF). Python's ssl module cannot pick the
+# TLS key-exchange groups, so they are fixed here: hybrid X25519 + ML-KEM-768 only. Clients
+# that cannot do it (OpenSSL < 3.5, old browsers) fail the handshake instead of falling back
+# to a classical-only exchange.
+openssl_conf = switchboard_conf
+
+[switchboard_conf]
+ssl_conf = switchboard_ssl
+
+[switchboard_ssl]
+system_default = switchboard_tls
+
+[switchboard_tls]
+MinProtocol = TLSv1.3
+Groups = X25519MLKEM768
