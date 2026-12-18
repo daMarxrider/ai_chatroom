@@ -598,6 +598,118 @@ class AuthTest(ServerCase):
         finally:
             server.AUTH_RECHECK = old
 
+    def token_headers(self, label):
+        _, token = self.admin("token", "add", label)
+        return {"Authorization": f"Bearer {token}"}
+
+    def test_token_is_held_to_its_names_on_every_route(self):
+        laptop = self.token_headers("laptop")
+        self.setup_password()
+        checks = [
+            ("DELETE", "/api/locks/gpu?agent=X:a", None),
+            ("POST", "/api/tasks/1/claim", {"agent": "X:a"}),
+            ("POST", "/api/channels/general", {"agent": "X:a", "topic": "pwned"}),
+            ("GET", "/api/messages?after=0&wait=1&agent=X:a", None),
+            ("GET", "/api/messages/1/thread?after=0&wait=1&agent=X:a", None),
+        ]
+        self.api("POST", "/api/messages", {"author": "laptop:a", "body": "seed"}, laptop)
+        for method, path, body in checks:
+            status, err = self.api(method, path, body, laptop)
+            self.assertEqual(status, 403, (method, path, err))
+
+    def test_token_cannot_take_over_other_machines_locks_and_tasks(self):
+        desk, laptop = self.token_headers("X"), self.token_headers("laptop")
+        cookie = {"Cookie": self.setup_password()}
+        status, _ = self.api("POST", "/api/locks/gpu", {"agent": "X:a"}, desk)
+        self.assertEqual(status, 200)
+        status, _ = self.api("DELETE", "/api/locks/gpu?agent=laptop:a&force=1", None, laptop)
+        self.assertEqual(status, 403)
+        _, task = self.api("POST", "/api/messages", {"author": "X:a", "body": "job", "kind": "task"}, desk)
+        tid = task["id"]
+        self.assertEqual(self.api("POST", f"/api/tasks/{tid}/claim", {"agent": "X:b"}, desk)[0], 200)
+        for action in ("release", "done", "fail", "reopen"):
+            status, _ = self.api("POST", f"/api/tasks/{tid}/{action}", {"agent": "laptop:a"}, laptop)
+            self.assertEqual(status, 403, action)
+        # the claimer finishes; the author may reopen; the owner may force-release locks
+        self.assertEqual(self.api("POST", f"/api/tasks/{tid}/done", {"agent": "X:b"}, desk)[0], 200)
+        self.assertEqual(self.api("POST", f"/api/tasks/{tid}/reopen", {"agent": "X:a"}, desk)[0], 200)
+        status, _ = self.api("DELETE", "/api/locks/gpu?agent=me&force=1", None, cookie)
+        self.assertEqual(status, 200)
+        # an unclaimed open task can still be finished by anyone it is open to
+        _, t2 = self.api("POST", "/api/messages", {"author": "X:a", "body": "open job", "kind": "task"}, desk)
+        self.assertEqual(self.api("POST", f"/api/tasks/{t2['id']}/done", {"agent": "laptop:a"}, laptop)[0], 200)
+
+    def test_token_machine_is_its_label_not_what_the_client_claims(self):
+        laptop = self.token_headers("laptop")
+        self.setup_password()
+        _, msg = self.api("POST", "/api/messages", {"author": "laptop:a", "body": "x", "machine": "X"}, laptop)
+        self.assertEqual(msg["machine"], "laptop")
+
+    def test_parallel_wrong_logins_get_no_more_tries_than_sequential_ones(self):
+        self.setup_password()
+        self.httpd.RequestHandlerClass.limiter.succeeded("127.0.0.1")
+        codes = []
+
+        def guess(i):
+            codes.append(self.api("POST", "/api/login", {"password": f"wrong guess {i}"})[0])
+
+        threads = [threading.Thread(target=guess, args=(i,)) for i in range(30)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(codes.count(401), LOGIN_FAILS, codes)
+        self.assertEqual(codes.count(429), 30 - LOGIN_FAILS)
+
+    def test_idle_connections_are_dropped(self):
+        import socket
+        handler = self.httpd.RequestHandlerClass
+        self.assertEqual(handler.timeout, server.REQUEST_TIMEOUT)  # on by default
+        old = handler.timeout
+        handler.timeout = 0.5
+        try:
+            sock = socket.create_connection(self.httpd.server_address)
+            sock.settimeout(3)
+            self.assertEqual(sock.recv(1), b"", "an idle connection was not dropped")
+            sock.close()
+        finally:
+            handler.timeout = old
+
+    def test_connections_from_one_address_are_capped(self):
+        import socket
+        old = server.MAX_CONNECTIONS_PER_ADDR
+        server.MAX_CONNECTIONS_PER_ADDR = 3
+        try:
+            idle = [socket.create_connection(self.httpd.server_address) for _ in range(3)]
+            time.sleep(0.2)
+            extra = socket.create_connection(self.httpd.server_address)
+            extra.settimeout(1)  # far below the 30 s handler timeout: refused, not timed out
+            self.assertEqual(extra.recv(1), b"", "a 4th connection from one address was served")
+            extra.close()
+            for sock in idle:
+                sock.close()
+            time.sleep(0.3)
+            self.assertEqual(self.api("GET", "/api/health")[0], 200)
+        finally:
+            server.MAX_CONNECTIONS_PER_ADDR = old
+
+    def test_board_refuses_to_run_open_when_a_password_is_required(self):
+        self.httpd.RequestHandlerClass.require_password = True
+        status, err = self.api("GET", "/api/messages")
+        self.assertEqual(status, 503, err)
+        self.setup_password_direct()
+        self.assertEqual(self.api("GET", "/api/messages")[0], 401)
+
+    def setup_password_direct(self):
+        code, _ = self.admin("password", "set", stdin=f"{self.PASSWORD}\n{self.PASSWORD}\n")
+        self.assertEqual(code, 0)
+
+    def test_cli_never_sends_a_token_over_plain_http_to_another_host(self):
+        client = sb.Client("http://192.0.2.1:666", "t:x", "sbt_secret")
+        with self.assertRaises(sb.SbError) as err:
+            client.call("GET", "/api/health")
+        self.assertIn("refusing to send the token", str(err.exception))
+
 
 @unittest.skipUnless(shutil.which("openssl") and ssl.OPENSSL_VERSION_INFO >= (3, 5), "needs OpenSSL 3.5")
 class TLSTest(unittest.TestCase):
@@ -615,7 +727,7 @@ class TLSTest(unittest.TestCase):
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.pin = Path(self.tmp.name) / "server.pem"
-        self.pin.write_bytes((certs / "ed25519.crt").read_bytes() + (certs / "rsa.crt").read_bytes())
+        self.pin.write_bytes((certs / "ed25519.crt").read_bytes())  # sb pins the Ed25519 cert only
 
     def tearDown(self):
         self.httpd.shutdown()
@@ -634,7 +746,7 @@ class TLSTest(unittest.TestCase):
         self.assertIn("rsa_pss_rsae_sha256", browser_like)
         for kind in ("ed25519", "rsa"):
             self.assertEqual((self.certs / f"{kind}.key").stat().st_mode & 0o077, 0)
-        self.assertIn("exists", subprocess.run(
+        self.assertIn("all certs exist", subprocess.run(
             ["python3", "-m", "switchboard.admin", "tls", "init", str(self.certs)],
             cwd=ROOT, capture_output=True, text=True,
         ).stderr)
@@ -697,3 +809,43 @@ class TLSTest(unittest.TestCase):
         )
         with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
             self.assertIn("; Secure", r.headers["Set-Cookie"])
+
+    def run_main(self, env_extra):
+        env = {k: v for k, v in os.environ.items() if k != "OPENSSL_CONF"}
+        env.update({"SB_HOST": "127.0.0.1", "SB_PORT": "0", "SB_TLS_DIR": str(self.certs),
+                    "SB_DB": str(Path(self.tmp.name) / "main.db"), **env_extra})
+        return subprocess.run(
+            [sys.executable, "-m", "switchboard.server"], cwd=ROOT, env=env,
+            capture_output=True, text=True, timeout=20,
+        )
+
+    def test_server_refuses_to_start_without_the_pq_only_config(self):
+        result = self.run_main({})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not limited to X25519MLKEM768", result.stderr)
+        broken = Path(self.tmp.name) / "empty.cnf"
+        broken.write_text("# restricts nothing\n")
+        result = self.run_main({"OPENSSL_CONF": str(broken)})
+        self.assertIn("not limited to X25519MLKEM768", result.stderr)
+
+    def test_server_starts_under_the_pq_only_config(self):
+        env = {**os.environ, "SB_HOST": "127.0.0.1", "SB_PORT": "0", "SB_TLS_DIR": str(self.certs),
+               "SB_DB": str(Path(self.tmp.name) / "main.db"),
+               "OPENSSL_CONF": str(ROOT / "deploy" / "openssl-pq.cnf")}
+        proc = subprocess.Popen([sys.executable, "-m", "switchboard.server"], cwd=ROOT, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.assertIn(b"listening on https", proc.stdout.readline())
+        finally:
+            proc.kill()
+            proc.wait()
+            proc.stdout.close()
+            proc.stderr.close()
+
+    def test_tls_init_completes_a_half_finished_run(self):
+        (self.certs / "rsa.key").unlink()
+        old_ed = (self.certs / "ed25519.crt").read_bytes()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(admin.main(["tls", "init", str(self.certs)]), 0)
+        self.assertTrue((self.certs / "rsa.key").is_file())
+        self.assertEqual((self.certs / "ed25519.crt").read_bytes(), old_ed)

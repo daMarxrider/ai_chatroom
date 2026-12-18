@@ -72,9 +72,15 @@ def load_token() -> str | None:
     if os.environ.get("SB_TOKEN"):
         return os.environ["SB_TOKEN"].strip()
     try:
-        return TOKEN_FILE.read_text().strip() or None
+        token = TOKEN_FILE.read_text().strip() or None
     except OSError:
         return None
+    if token and TOKEN_FILE.stat().st_mode & 0o077:
+        print(f"sb: warning: {TOKEN_FILE} is readable by others; chmod 600 it", file=sys.stderr)
+    return token
+
+
+LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
 def tls_context(url: str) -> ssl.SSLContext | None:
@@ -103,6 +109,15 @@ class Client:
             self._ctx = tls_context(self.url)
         return urllib.request.urlopen(req, timeout=timeout, context=self._ctx)
 
+    def check_transport(self) -> None:
+        """Never send the token in clear text: plain http only to this machine."""
+        if self.token and not self.url.startswith("https://"):
+            host = urllib.parse.urlsplit(self.url).hostname
+            if host not in LOOPBACK:
+                raise SbError(
+                    f"refusing to send the token over plain http to {host}; use https://"
+                )
+
     def call(
         self,
         method: str,
@@ -115,6 +130,7 @@ class Client:
         data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.url + path, data=data, method=method)
         req.add_header("Content-Type", ctype)
+        self.check_transport()
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:

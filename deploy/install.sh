@@ -24,7 +24,14 @@ for arg in "$@"; do
     esac
 done
 
-mkdir -p data && chown "$SB_USER:$SB_USER" data
+# data/ holds the database, uploads and TLS keys: a real directory, only for the service user.
+if [ -L data ]; then
+    echo "data is a symlink; refusing to chown/chmod through it" >&2
+    exit 1
+fi
+mkdir -p data
+chown -h "$SB_USER:$SB_USER" data
+chmod 700 data
 
 # 1. Python with OpenSSL >= 3.5 (the path matches ExecStart in deploy/switchboard.service)
 PY="$HOME_DIR/.local/share/uv/python/cpython-3.14-linux-x86_64-gnu/bin/python3.14"
@@ -34,7 +41,8 @@ fi
 as_user "$PY" -c 'import ssl, sys; v = ssl.OPENSSL_VERSION_INFO; sys.exit(0 if v >= (3, 5) else f"{ssl.OPENSSL_VERSION}: need OpenSSL 3.5+")'
 
 # 2. TLS certificates
-if [ ! -f data/tls/ed25519.crt ] || [ ! -f data/tls/rsa.crt ]; then
+if [ ! -f data/tls/ed25519.crt ] || [ ! -f data/tls/ed25519.key ] \
+    || [ ! -f data/tls/rsa.crt ] || [ ! -f data/tls/rsa.key ]; then
     as_user "$PY" -m switchboard.admin tls init data/tls
 fi
 
@@ -42,8 +50,18 @@ fi
 if [ "$new_password" = 1 ] || ! as_user "$PY" -c '
 import sys; from switchboard.server import Bus, Store
 sys.exit(0 if Store(sys.argv[1], Bus()).password_set() else 1)' "$REPO/data/switchboard.db"; then
+    if [ ! -t 0 ]; then
+        echo "A board password must be picked, which needs a terminal: run with ssh -t" >&2
+        exit 1
+    fi
     echo "Pick the board password (the web UI login):"
+    tries=0
     until as_user "$PY" -m switchboard.admin password set; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 3 ]; then
+            echo "No password set; the service was not restarted." >&2
+            exit 1
+        fi
         echo "Try again." >&2
     done
 fi
@@ -62,8 +80,22 @@ mv /etc/sudoers.d/switchboard.tmp /etc/sudoers.d/switchboard
 systemctl daemon-reload
 systemctl enable switchboard
 systemctl restart switchboard
-sleep 2
+sleep 3
+if ! systemctl is-active --quiet switchboard; then
+    journalctl -u switchboard -n 20 --no-pager >&2
+    echo "The service did not start (see the log above)." >&2
+    exit 1
+fi
 systemctl --no-pager --lines=5 status switchboard
+
+# Belt and braces on top of the server's own startup check: a classical-only client (this
+# system's OpenSSL has no ML-KEM) must not get a TLS session.
+if echo | openssl s_client -connect 127.0.0.1:666 -groups X25519 >/dev/null 2>&1; then
+    systemctl stop switchboard
+    echo "STOPPED: the server accepted a plain X25519 key exchange; check OPENSSL_CONF" >&2
+    exit 1
+fi
+echo "Key exchange check passed: plain X25519 is refused."
 
 echo
 echo "Certificate fingerprints (check these when a browser or client asks):"

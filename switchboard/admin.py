@@ -100,16 +100,23 @@ CERTS = {"ed25519": ["-newkey", "ed25519"], "rsa": ["-newkey", "rsa:4096"]}
 
 
 def tls_init(directory: Path, san: str) -> int:
-    """Write <kind>.crt/.key for each cert type into `directory` and print the fingerprints
-    clients pin. Refuses to overwrite: replacing a cert means re-pinning every client."""
+    """Write <kind>.crt/.key for each missing cert type into `directory` and print the
+    fingerprints clients pin. Never overwrites: replacing a cert means re-pinning every client.
+    A cert counts as present only with its key, so a half-finished earlier run is completed."""
     directory.mkdir(parents=True, exist_ok=True)
     directory.chmod(0o700)
-    existing = [k for k in CERTS if (directory / f"{k}.crt").exists()]
-    if existing:
-        print(f"{directory}: {', '.join(existing)} cert exists; remove it first", file=sys.stderr)
+    missing = [
+        k for k in CERTS
+        if not ((directory / f"{k}.crt").is_file() and (directory / f"{k}.key").is_file())
+    ]
+    if not missing:
+        print(f"{directory}: all certs exist; remove them first to replace", file=sys.stderr)
         return 1
-    for kind, newkey in CERTS.items():
+    for kind in missing:
+        newkey = CERTS[kind]
         crt, key = directory / f"{kind}.crt", directory / f"{kind}.key"
+        crt.unlink(missing_ok=True)
+        key.unlink(missing_ok=True)
         old_umask = os.umask(0o077)
         try:
             subprocess.run(

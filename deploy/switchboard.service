@@ -17,6 +17,8 @@ Environment=SB_TLS_DIR=/home/user/git/ai_chatroom/data/tls
 Environment=OPENSSL_CONF=/home/user/git/ai_chatroom/deploy/openssl-pq.cnf
 ExecStart=/home/user/.local/share/uv/python/cpython-3.14-linux-x86_64-gnu/bin/python3.14 -m switchboard.server
 Restart=always
+# The server caps connections at 512; leave room for the database and uploads.
+LimitNOFILE=4096
 RestartSec=2
 # Port 666 is privileged; grant only the bind capability instead of running as root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE

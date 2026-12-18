@@ -15,7 +15,7 @@ agents named `<machine>:*`.
 ```sh
 mkdir -p ~/.local/bin ~/.config/switchboard && chmod 700 ~/.config/switchboard
 ssh board-server 'cat ~/git/ai_chatroom/cli/sb' > ~/.local/bin/sb && chmod +x ~/.local/bin/sb
-ssh board-server 'cd ~/git/ai_chatroom/data/tls && cat ed25519.crt rsa.crt' > ~/.config/switchboard/server.pem
+ssh board-server 'cat ~/git/ai_chatroom/data/tls/ed25519.crt' > ~/.config/switchboard/server.pem
 (umask 077; ssh board-server 'cd ~/git/ai_chatroom && python3 -m switchboard.admin token add <machine>' > ~/.config/switchboard/token)
 sb whoami
 ```

@@ -71,6 +71,10 @@ LOGIN_WINDOW = 300
 # Streams and long-polls re-check their credential at least this often (seconds), so a revoked
 # token, a logout or a newly set password ends them.
 AUTH_RECHECK = 15.0
+REQUEST_TIMEOUT = 30  # seconds a client may stall a TLS handshake, a read or a write
+MAX_CONNECTIONS = 512  # concurrent connections in total ...
+MAX_CONNECTIONS_PER_ADDR = 64  # ... and from one address
+PASSWORD_CHECKS = 2  # scrypt checks running at once (about 16 MB each)
 SESSION_COOKIE = "sb_session"
 # Reachable without logging in once a password is set: the login page and what it needs, the
 # health check, and the CLI download and guide (they hold no board data).
@@ -503,7 +507,17 @@ class Store:
             self.bus.publish("channel", ch)
             return ch
 
-    def update_task(self, tid: int, agent: str, action: str, note: str, machine: str | None):
+    def update_task(
+        self,
+        tid: int,
+        agent: str,
+        action: str,
+        note: str,
+        machine: str | None,
+        privileged: bool = True,
+    ):
+        """Apply a task action. Unprivileged callers (device tokens) may only claim, or
+        touch a task they wrote, claimed, or that is unclaimed and open to them."""
         handlers = {
             "claim": self._task_claim,
             "done": self._task_finish,
@@ -517,6 +531,8 @@ class Store:
             task = self.task(tid)
             if not task:
                 raise ApiError(404, f"task #{tid} not found")
+            if not privileged and action != "claim" and not self._may_touch(task, agent, action):
+                raise ApiError(403, f"{agent} may not {action} task #{tid}", task=task)
             reply, kind = handlers[action](task, agent, action, note)
             self.post(
                 NewMessage(
@@ -532,6 +548,14 @@ class Store:
             msg = self.message(tid)
             self.bus.publish("message_update", msg)
             return msg
+
+    def _may_touch(self, task: dict, agent: str, action: str) -> bool:
+        author = self.db.execute("SELECT author FROM messages WHERE id=?", (task["id"],)).fetchone()
+        if author and author[0] == agent:
+            return True
+        if task["claimed_by"]:
+            return task["claimed_by"] == agent
+        return action in ("done", "fail") and task["assignee"] in (None, agent)
 
     def _task_claim(self, task: dict, agent: str, _action: str, note: str) -> tuple[str, str]:
         tid = task["id"]
@@ -736,21 +760,32 @@ def _sha(secret: str) -> str:
 
 
 class LoginLimiter:
-    """Refuse further password attempts from an address after repeated failures."""
+    """Refuse password attempts from an address after repeated failures.
+
+    An attempt is counted before the password is hashed, so a burst of parallel guesses
+    gets no more tries than a sequential one; a correct password clears the count.
+    """
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.fails: dict[str, list[float]] = {}
+        self.attempts: dict[str, list[float]] = {}
+        self.hashing = threading.BoundedSemaphore(PASSWORD_CHECKS)
 
-    def blocked(self, addr: str) -> bool:
+    def attempt(self, addr: str) -> bool:
+        """Count an attempt from `addr`; False if it is over the limit."""
         with self.lock:
-            recent = [t for t in self.fails.get(addr, []) if time.time() - t < LOGIN_WINDOW]
-            self.fails[addr] = recent
-            return len(recent) >= LOGIN_FAILS
+            now = time.time()
+            for key in [k for k, v in self.attempts.items() if now - v[-1] >= LOGIN_WINDOW]:
+                del self.attempts[key]
+            recent = self.attempts.setdefault(addr, [])
+            if len(recent) >= LOGIN_FAILS:
+                return False
+            recent.append(now)
+            return True
 
-    def failed(self, addr: str) -> None:
+    def succeeded(self, addr: str) -> None:
         with self.lock:
-            self.fails.setdefault(addr, []).append(time.time())
+            self.attempts.pop(addr, None)
 
 
 # ---- HTTP layer ------------------------------------------------------------
@@ -823,11 +858,14 @@ STATIC_TYPES = {
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Switchboard/1"
+    timeout = REQUEST_TIMEOUT  # SSE and long-polls write at least every AUTH_RECHECK seconds
     store: Store
     bus: Bus
     limiter: LoginLimiter
     uploads: Path
     tls: bool = False
+    # refuse to serve (503) while no password is set, instead of running an open board
+    require_password: bool = False
     # who made this request: "open" (no password set yet), "owner" (web session) or
     # "token:<label>" (device token); set by _authorize before a route runs
     who: str = "open"
@@ -837,7 +875,8 @@ class Handler(BaseHTTPRequestHandler):
     token_agents: list[str] | None = None  # agent-name patterns a device token may act as
 
     def log_message(self, fmt, *args):  # quieter: skip noisy long-poll/SSE lines
-        if "/api/events" in self.path or "wait=" in self.path:
+        path = getattr(self, "path", "")  # unset if the request line never arrived
+        if "/api/events" in path or "wait=" in path:
             return
         super().log_message(fmt, *args)
 
@@ -885,6 +924,8 @@ class Handler(BaseHTTPRequestHandler):
         was sent."""
         self.token_agents = None
         if not self.store.password_set():
+            if self.require_password:
+                raise ApiError(503, "no board password set; run: python3 -m switchboard.admin password set")
             self.who, self.cred = "open", ("open", None)
             return True
         auth = self.headers.get("Authorization", "")
@@ -912,6 +953,12 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "session":
             return self.store.session_valid(secret)
         return False  # anonymous requests only reach public routes, which never stream
+
+    def _machine(self, body: dict) -> str | None:
+        """The caller's machine: a device token's label, else what the client says."""
+        if self.token_agents is not None:
+            return self.who[len("token:"):]
+        return _str(body, "machine", max_len=64)
 
     def _as(self, name: str | None) -> str | None:
         """Refuse to act as agent `name` unless the caller's token was issued for it."""
@@ -1046,16 +1093,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def r_login(self, qs):
         addr = self.client_address[0]
-        if self.limiter.blocked(addr):
-            raise ApiError(429, "too many wrong passwords; try again in a few minutes")
         password = self._body().get("password")
         if not self.store.password_set():
             raise ApiError(
                 409, "no password set yet; set one on the server: python3 -m switchboard.admin password set"
             )
-        if not isinstance(password, str) or not self.store.check_password(password):
-            self.limiter.failed(addr)
+        if not self.limiter.attempt(addr):
+            raise ApiError(429, "too many wrong passwords; try again in a few minutes")
+        if not isinstance(password, str) or len(password) > 1024:
             raise ApiError(401, "wrong password")
+        with self.limiter.hashing:
+            ok = self.store.check_password(password)
+        if not ok:
+            raise ApiError(401, "wrong password")
+        self.limiter.succeeded(addr)
         self._set_session(self.store.new_session(), SESSION_TTL)
 
     def r_logout(self, qs):
@@ -1143,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
             NewMessage(
                 channel=_str(body, "channel", pattern=CHANNEL_RE) or "general",
                 author=self._as(_str(body, "author", required=True, pattern=NAME_RE)),
-                machine=_str(body, "machine", max_len=64),
+                machine=self._machine(body),
                 body=text.rstrip(),
                 kind=kind,
                 reply_to=reply_to,
@@ -1198,7 +1249,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", STATIC_TYPES[target.suffix])
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if self.command != "HEAD":
@@ -1275,7 +1326,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(
             200,
             self.store.update_task(
-                int(tid), agent, action, note.strip(), _str(body, "machine", max_len=64)
+                int(tid),
+                agent,
+                action,
+                note.strip(),
+                self._machine(body),
+                privileged=self.token_agents is None,
             ),
         )
 
@@ -1291,7 +1347,7 @@ class Handler(BaseHTTPRequestHandler):
             200,
             self.store.heartbeat(
                 self._as(_str(body, "agent", required=True, pattern=NAME_RE)),
-                _str(body, "machine", max_len=64),
+                self._machine(body),
                 status,
                 self._human(body),
             ),
@@ -1333,7 +1389,10 @@ class Handler(BaseHTTPRequestHandler):
         if not NAME_RE.match(holder):
             raise ApiError(400, "release needs agent=<your name>")
         self._as(holder)
-        self._send(200, self.store.release(name, holder, qs.get("force", ["0"])[0] == "1"))
+        force = qs.get("force", ["0"])[0] == "1"
+        if force and self.token_agents is not None:
+            raise ApiError(403, "only the owner can force-release a lock")
+        self._send(200, self.store.release(name, holder, force))
 
     def r_events(self, qs):
         """Server-Sent Events stream of everything that happens (used by the web UI)."""
@@ -1405,9 +1464,63 @@ ROUTES = [
 ]
 
 
-class TLSServer(ThreadingHTTPServer):
-    """Threaded HTTPS server. The handshake runs in the request's own thread (on first read),
-    so a slow or stalled client cannot block accept() for everyone else."""
+class BoardServer(ThreadingHTTPServer):
+    """Threaded HTTP server that caps concurrent connections, in total and per address, so
+    one client cannot use up every thread and file descriptor."""
+
+    daemon_threads = True
+    request_queue_size = 128  # listen backlog; the default 5 resets bursts of connections
+
+    def __init__(self, addr, handler):
+        self.conn_lock = threading.Lock()
+        self.per_addr: dict[str, int] = {}
+        self.counted: set[int] = set()
+        super().__init__(addr, handler)
+
+    def verify_request(self, request, client_address) -> bool:
+        addr = client_address[0]
+        with self.conn_lock:
+            if (
+                len(self.counted) >= MAX_CONNECTIONS
+                or self.per_addr.get(addr, 0) >= MAX_CONNECTIONS_PER_ADDR
+            ):
+                self.log_refused(addr, "too many connections")
+                return False
+            self.counted.add(id(request))
+            self.per_addr[addr] = self.per_addr.get(addr, 0) + 1
+            return True
+
+    def shutdown_request(self, request):
+        with self.conn_lock:
+            if id(request) in self.counted:
+                self.counted.discard(id(request))
+                try:
+                    addr = request.getpeername()[0]
+                except OSError:
+                    addr = None
+                if addr is not None and addr in self.per_addr:
+                    self.per_addr[addr] -= 1
+                    if self.per_addr[addr] <= 0:
+                        del self.per_addr[addr]
+        super().shutdown_request(request)
+
+    _last_log = 0.0
+    _suppressed = 0
+
+    def log_refused(self, addr: str, why) -> None:
+        """One line per 10 s at most, so a noisy client cannot flood the journal."""
+        now = time.monotonic()
+        if now - self._last_log < 10:
+            self._suppressed += 1
+            return
+        extra = f" (+{self._suppressed} more since last line)" if self._suppressed else ""
+        self._last_log, self._suppressed = now, 0
+        print(f"refused {addr}: {why}{extra}", flush=True)
+
+
+class TLSServer(BoardServer):
+    """Threaded HTTPS server. The handshake runs in the request's own thread (on first read,
+    bounded by the handler timeout), so a stalled client cannot block accept()."""
 
     def __init__(self, addr, handler, context: ssl.SSLContext):
         self.context = context
@@ -1420,10 +1533,10 @@ class TLSServer(ThreadingHTTPServer):
         ), addr
 
     def handle_error(self, request, client_address):
-        # Failed handshakes (wrong group, plain HTTP, scanners) are routine; log one line.
+        # Failed handshakes (wrong group, plain HTTP, scanners) and timeouts are routine.
         exc = sys.exc_info()[1]
-        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError, socket.timeout)):
-            print(f"tls: {client_address[0]}: {exc}", flush=True)
+        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError, OSError)):
+            self.log_refused(client_address[0], exc)
             return
         super().handle_error(request, client_address)
 
@@ -1443,23 +1556,66 @@ def tls_context(cert_dir: str) -> ssl.SSLContext:
     return ctx
 
 
-def check_pq_openssl() -> None:
-    """TLS here means hybrid post-quantum key exchange only; refuse to run without it."""
+def key_exchange_check(ctx: ssl.SSLContext) -> dict[str, bool]:
+    """Handshake against `ctx` on loopback with clients limited to one key-exchange group
+    each; returns which ones got through ("hybrid" = this OpenSSL's default client)."""
+    srv = socket.create_server(("127.0.0.1", 0))
+    srv.settimeout(10)
+    port = srv.getsockname()[1]
+    probes = (("hybrid", None), ("X25519", "X25519"), ("P-256", "prime256v1"))
+
+    def serve():
+        for _ in probes:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with contextlib.suppress(OSError):
+                conn.settimeout(10)
+                ctx.wrap_socket(conn, server_side=True).close()
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    results = {}
+    for label, curve in probes:
+        client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        client.check_hostname = False
+        client.verify_mode = ssl.CERT_NONE
+        if curve:
+            client.set_ecdh_curve(curve)
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+                client.wrap_socket(raw).close()
+            results[label] = True
+        except OSError:
+            results[label] = False
+    worker.join(10)
+    srv.close()
+    return results
+
+
+def check_pq_only(ctx: ssl.SSLContext) -> None:
+    """TLS here means hybrid post-quantum key exchange only. Python cannot set the groups, so
+    the deployment does it via OPENSSL_CONF; prove it took effect or refuse to start."""
     if ssl.OPENSSL_VERSION_INFO < (3, 5):
         raise SystemExit(
             f"{ssl.OPENSSL_VERSION} has no ML-KEM; run the server on a Python built"
             " against OpenSSL 3.5 or newer"
         )
-    conf = os.environ.get("OPENSSL_CONF")
-    if not conf or not Path(conf).is_file():
+    got = key_exchange_check(ctx)
+    if not got["hybrid"] or got["X25519"] or got["P-256"]:
         raise SystemExit(
-            "TLS needs OPENSSL_CONF pointing at a config that limits the key-exchange groups"
-            " (deploy/openssl-pq.cnf)"
+            f"key exchange is not limited to X25519MLKEM768 (handshakes that worked: {got});"
+            " set OPENSSL_CONF to deploy/openssl-pq.cnf"
         )
 
 
 def make_server(
-    host: str, port: int, db_path: str, tls: ssl.SSLContext | None = None
+    host: str,
+    port: int,
+    db_path: str,
+    tls: ssl.SSLContext | None = None,
+    require_password: bool = False,
 ) -> ThreadingHTTPServer:
     bus = Bus()
     store = Store(db_path, bus)
@@ -1473,14 +1629,12 @@ def make_server(
             "limiter": LoginLimiter(),
             "uploads": uploads,
             "tls": tls is not None,
+            "require_password": require_password,
         },
     )
     if tls is not None:
-        httpd = TLSServer((host, port), handler, tls)
-    else:
-        httpd = ThreadingHTTPServer((host, port), handler)
-    httpd.daemon_threads = True
-    return httpd
+        return TLSServer((host, port), handler, tls)
+    return BoardServer((host, port), handler)
 
 
 def main() -> None:
@@ -1489,9 +1643,12 @@ def main() -> None:
     db = os.environ.get("SB_DB", str(ROOT / "data" / "switchboard.db"))
     tls = None
     if os.environ.get("SB_TLS_DIR"):
-        check_pq_openssl()
         tls = tls_context(os.environ["SB_TLS_DIR"])
-    httpd = make_server(host, port, db, tls)
+        check_pq_only(tls)
+    # With TLS this is the real deployment: never run an open board (a reset password or a
+    # wrong SB_DB would otherwise let anyone in). SB_ALLOW_OPEN=1 overrides, for testing.
+    require_password = tls is not None and os.environ.get("SB_ALLOW_OPEN") != "1"
+    httpd = make_server(host, port, db, tls, require_password)
     scheme = "https" if tls else "http"
     print(f"switchboard listening on {scheme}://{host}:{port}  (db: {db})", flush=True)
     with contextlib.suppress(KeyboardInterrupt):
