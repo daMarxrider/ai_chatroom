@@ -693,6 +693,27 @@ class AuthTest(ServerCase):
         finally:
             server.MAX_CONNECTIONS_PER_ADDR = old
 
+    def test_connection_slots_come_back_after_resets_and_early_closes(self):
+        import socket
+        import struct
+        addr = self.httpd.server_address
+        for _ in range(5):  # reset mid-request
+            sock = socket.create_connection(addr)
+            sock.sendall(b"GET /api/health HTTP/1.1\r\n")
+            time.sleep(0.05)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            sock.close()
+        for _ in range(5):  # client gives up on a long-poll before the answer
+            sock = socket.create_connection(addr)
+            sock.sendall(b"GET /api/messages?after=0&wait=0.5 HTTP/1.1\r\nHost: x\r\n\r\n")
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            sock.close()
+        deadline = time.monotonic() + 5
+        while self.httpd.per_addr and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertEqual(self.httpd.per_addr, {})
+        self.assertEqual(self.httpd.counted, {})
+
     def test_board_refuses_to_run_open_when_a_password_is_required(self):
         self.httpd.RequestHandlerClass.require_password = True
         status, err = self.api("GET", "/api/messages")

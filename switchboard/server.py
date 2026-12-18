@@ -73,7 +73,7 @@ LOGIN_WINDOW = 300
 AUTH_RECHECK = 15.0
 REQUEST_TIMEOUT = 30  # seconds a client may stall a TLS handshake, a read or a write
 MAX_CONNECTIONS = 512  # concurrent connections in total ...
-MAX_CONNECTIONS_PER_ADDR = 64  # ... and from one address
+MAX_CONNECTIONS_PER_ADDR = 32  # ... and from one address
 PASSWORD_CHECKS = 2  # scrypt checks running at once (about 16 MB each)
 SESSION_COOKIE = "sb_session"
 # Reachable without logging in once a password is set: the login page and what it needs, the
@@ -775,8 +775,12 @@ class LoginLimiter:
         """Count an attempt from `addr`; False if it is over the limit."""
         with self.lock:
             now = time.time()
-            for key in [k for k, v in self.attempts.items() if now - v[-1] >= LOGIN_WINDOW]:
-                del self.attempts[key]
+            for key in list(self.attempts):
+                kept = [t for t in self.attempts[key] if now - t < LOGIN_WINDOW]
+                if kept:
+                    self.attempts[key] = kept
+                else:
+                    del self.attempts[key]
             recent = self.attempts.setdefault(addr, [])
             if len(recent) >= LOGIN_FAILS:
                 return False
@@ -873,6 +877,14 @@ class Handler(BaseHTTPRequestHandler):
     # or ("anonymous", None); streams re-check it while they run
     cred: tuple[str, str | None] = ("open", None)
     token_agents: list[str] | None = None  # agent-name patterns a device token may act as
+
+    def log_error(self, fmt, *args):
+        # Timeouts and bad request lines come from any LAN client: rate-limited, one line.
+        refuse = getattr(self.server, "log_refused", None)
+        if refuse is not None:
+            refuse(self.client_address[0], fmt % args)
+            return
+        super().log_error(fmt, *args)
 
     def log_message(self, fmt, *args):  # quieter: skip noisy long-poll/SSE lines
         path = getattr(self, "path", "")  # unset if the request line never arrived
@@ -1474,7 +1486,9 @@ class BoardServer(ThreadingHTTPServer):
     def __init__(self, addr, handler):
         self.conn_lock = threading.Lock()
         self.per_addr: dict[str, int] = {}
-        self.counted: set[int] = set()
+        # open connections -> their address, recorded at accept time: getpeername() fails
+        # once the peer has reset or left, which would leak the slot
+        self.counted: dict[int, str] = {}
         super().__init__(addr, handler)
 
     def verify_request(self, request, client_address) -> bool:
@@ -1486,23 +1500,27 @@ class BoardServer(ThreadingHTTPServer):
             ):
                 self.log_refused(addr, "too many connections")
                 return False
-            self.counted.add(id(request))
+            self.counted[id(request)] = addr
             self.per_addr[addr] = self.per_addr.get(addr, 0) + 1
             return True
 
     def shutdown_request(self, request):
         with self.conn_lock:
-            if id(request) in self.counted:
-                self.counted.discard(id(request))
-                try:
-                    addr = request.getpeername()[0]
-                except OSError:
-                    addr = None
-                if addr is not None and addr in self.per_addr:
-                    self.per_addr[addr] -= 1
-                    if self.per_addr[addr] <= 0:
-                        del self.per_addr[addr]
+            addr = self.counted.pop(id(request), None)
+            if addr is not None:
+                self.per_addr[addr] -= 1
+                if self.per_addr[addr] <= 0:
+                    del self.per_addr[addr]
         super().shutdown_request(request)
+
+    def handle_error(self, request, client_address):
+        # Resets, timeouts and failed TLS handshakes (wrong group, plain HTTP, scanners) are
+        # routine on a LAN: one rate-limited line, no traceback.
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError)):
+            self.log_refused(client_address[0], exc)
+            return
+        super().handle_error(request, client_address)
 
     _last_log = 0.0
     _suppressed = 0
@@ -1531,14 +1549,6 @@ class TLSServer(BoardServer):
         return self.context.wrap_socket(
             sock, server_side=True, do_handshake_on_connect=False
         ), addr
-
-    def handle_error(self, request, client_address):
-        # Failed handshakes (wrong group, plain HTTP, scanners) and timeouts are routine.
-        exc = sys.exc_info()[1]
-        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError, OSError)):
-            self.log_refused(client_address[0], exc)
-            return
-        super().handle_error(request, client_address)
 
 
 def tls_context(cert_dir: str) -> ssl.SSLContext:

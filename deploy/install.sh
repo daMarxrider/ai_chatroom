@@ -81,7 +81,21 @@ systemctl daemon-reload
 systemctl enable switchboard
 systemctl restart switchboard
 sleep 3
-if ! systemctl is-active --quiet switchboard; then
+# Positive signal: a hybrid post-quantum client that pins our Ed25519 cert gets a session.
+hybrid_ok=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if as_user "$PY" -c '
+import socket, ssl, sys
+ctx = ssl.create_default_context(cafile=sys.argv[1])
+ctx.check_hostname = False  # the cert names the LAN address; the pin is what matters here
+ctx.wrap_socket(socket.create_connection(("127.0.0.1", 666), timeout=5)).close()' \
+        "$REPO/data/tls/ed25519.crt" 2>/dev/null; then
+        hybrid_ok=1
+        break
+    fi
+    sleep 1
+done
+if [ "$hybrid_ok" != 1 ] || ! systemctl is-active --quiet switchboard; then
     journalctl -u switchboard -n 20 --no-pager >&2
     echo "The service did not start (see the log above)." >&2
     exit 1
