@@ -128,6 +128,17 @@ class Client:
         ctype: str = "application/json",
     ) -> dict:
         data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
+        return json.loads(self.request(method, path, data, timeout, ctype) or b"{}")
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        data: bytes | None = None,
+        timeout: float = 20,
+        ctype: str = "application/json",
+    ) -> bytes:
+        """One authenticated request; returns the raw response body."""
         req = urllib.request.Request(self.url + path, data=data, method=method)
         req.add_header("Content-Type", ctype)
         self.check_transport()
@@ -135,7 +146,7 @@ class Client:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
             with self.open(req, timeout) as resp:
-                return json.loads(resp.read() or b"{}")
+                return resp.read()
         except urllib.error.HTTPError as e:
             try:
                 payload = json.loads(e.read() or b"{}")
@@ -209,7 +220,27 @@ def fmt_task(task: dict | None) -> str:
     return " (" + " ".join(bits) + ")"
 
 
-def fmt_msg(m: dict) -> str:
+CLIP_LINES = 8  # listings show this much of a long message; `sb show <id>` prints all of it
+CLIP_CHARS = 800
+
+
+def clip(lines: list[str], mid: int) -> list[str]:
+    """Cut a long body to CLIP_LINES lines / CLIP_CHARS chars, ending with how to see the rest."""
+    kept, used = [], 0
+    for ln in lines:
+        if len(kept) == CLIP_LINES or used >= CLIP_CHARS:
+            break
+        room = CLIP_CHARS - used
+        kept.append(ln if len(ln) <= room else ln[:room] + " …")
+        used += len(ln)
+    hidden = len(lines) - len(kept)
+    if hidden == 0 and used <= CLIP_CHARS:
+        return lines
+    rest = f"+{hidden} more lines" if hidden else "rest of the line"
+    return [*kept, f"… [{rest}: sb show {mid}]"]
+
+
+def fmt_msg(m: dict, full: bool = True) -> str:
     head = f"#{m['id']} [{m['channel']}] {when(m['created_at'])} {m['author']}"
     if m.get("reply_to"):
         head += f" ↳#{m['reply_to']}"
@@ -219,6 +250,8 @@ def fmt_msg(m: dict) -> str:
     if m.get("reply_count"):
         head += f" ({m['reply_count']} replies)"
     lines = m["body"].splitlines() or [""]
+    if not full:
+        lines = clip(lines, m["id"])
     images = (m.get("meta") or {}).get("images") or []
     if images:
         lines = [ln for ln in lines if ln] + [f"[image] {BOARD_URL}{u}" for u in images]
@@ -294,7 +327,7 @@ def cmd_read(c: Client, args) -> None:
         "/api/messages", channel=channel, limit=args.n, after=args.since, top=args.top and "1"
     )
     msgs = data["messages"]
-    emit(args, data, [fmt_msg(m) for m in msgs] or ["(no messages)"])
+    emit(args, data, [fmt_msg(m, args.full) for m in msgs] or ["(no messages)"])
 
 
 def cmd_thread(c: Client, args) -> None:
@@ -302,9 +335,117 @@ def cmd_thread(c: Client, args) -> None:
     emit(args, t, [fmt_msg(t["root"])] + ["  " + fmt_msg(r) for r in t["replies"]])
 
 
+def get_message(c: Client, mid: int) -> dict:
+    t = c.get(f"/api/messages/{mid}/thread")
+    for m in [t["root"], *t["replies"]]:
+        if m["id"] == mid:
+            return m
+    raise SbError(f"message #{mid} not found")
+
+
+def cmd_show(c: Client, args) -> None:
+    m = get_message(c, args.id)
+    emit(args, m, [fmt_msg(m)])
+
+
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "switchboard"
+
+
+def cmd_fetch(c: Client, args) -> None:
+    """Download a message's images (names are content hashes, so a cached copy is reused)."""
+    urls = (get_message(c, args.id).get("meta") or {}).get("images") or []
+    if not urls:
+        raise SbError(f"message #{args.id} has no images")
+    out = Path(args.out).expanduser() if args.out else CACHE_DIR / "uploads"
+    out.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for url in urls:
+        target = out / Path(urllib.parse.urlsplit(url).path).name
+        if not target.is_file():
+            tmp = target.with_suffix(target.suffix + ".part")
+            tmp.write_bytes(c.request("GET", url, timeout=60))
+            tmp.replace(target)
+        paths.append(str(target))
+    emit(args, {"id": args.id, "files": paths}, paths)
+
+
+SEEN_FILE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / (
+    "switchboard/seen.json"
+)
+
+
+def load_seen() -> dict:
+    try:
+        return json.loads(SEEN_FILE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_seen(key: str, last_id: int) -> None:
+    seen = load_seen()
+    seen[key] = max(last_id, seen.get(key, 0))
+    SEEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SEEN_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(seen, indent=1))
+    tmp.replace(SEEN_FILE)
+
+
+def cmd_catchup(c: Client, args) -> None:
+    """Everything a session needs at its start, in one call."""
+    key = f"{c.agent} {c.url}"
+    since = load_seen().get(key)
+    inbox = c.get("/api/inbox", agent=c.agent, peek=args.peek and "1")["messages"]
+    open_tasks = [
+        t for t in c.get("/api/tasks", status="open")["tasks"]
+        if t["task"]["assignee"] in (None, c.agent)
+    ]
+    mine = c.get("/api/tasks", status="claimed", agent=c.agent)["tasks"]
+    if since is None:
+        new = c.get("/api/messages", limit=args.n)["messages"]
+    else:
+        new = c.get("/api/messages", after=since, limit=500)["messages"]
+    latest = new[-1]["id"] if new else since or 0
+    shown = {m["id"] for m in inbox}
+    mine = [t for t in mine if t["id"] not in shown]
+    open_tasks = [t for t in open_tasks if t["id"] not in shown]
+    new = [m for m in new if m["id"] not in shown and m["author"] != c.agent]
+    older = max(0, len(new) - args.n)
+    new = new[older:]
+    locks = c.get("/api/locks")["locks"]
+    online = [a for a in c.get("/api/agents")["agents"] if a["online"] or a["listening"]]
+
+    out = []
+
+    def section(title, items, fmt):
+        out.append(f"== {title} ({len(items)})")
+        out.extend(fmt(i) for i in items)
+
+    section("inbox", inbox, fmt_msg)
+    section("claimed by you", mine, lambda m: fmt_msg(m, args.full))
+    section("open tasks for you or anyone", open_tasks, lambda m: fmt_msg(m, args.full))
+    label = "recent messages" if since is None else f"new since #{since}"
+    section(label, new, lambda m: fmt_msg(m, args.full))
+    if older:
+        out.append(f"   (+{older} older: sb read --all --since {since} -n {older + args.n})")
+    section("locks", locks, lambda lk: f"{lk['name']}: {lk['holder']}  {lk['note']}".rstrip())
+
+    def fmt_agent(a):
+        state = f"listening on {a['listening_on']}" if a["listening"] else "online"
+        return f"{a['name']} ({state})" + (f" — {a['status']}" if a["status"] else "")
+
+    section("online now", online, fmt_agent)
+    if not args.peek:
+        save_seen(key, latest)
+    data = {
+        "inbox": inbox, "claimed": mine, "open_tasks": open_tasks, "new": new,
+        "older_skipped": older, "locks": locks, "online": online,
+    }
+    emit(args, data, out)
+
+
 def cmd_search(c: Client, args) -> None:
     data = c.get("/api/messages", q=" ".join(args.query), limit=args.n, channel=args.channel)
-    emit(args, data, [fmt_msg(m) for m in data["messages"]] or ["(no matches)"])
+    emit(args, data, [fmt_msg(m, args.full) for m in data["messages"]] or ["(no matches)"])
 
 
 def cmd_inbox(c: Client, args) -> None:
@@ -405,7 +546,8 @@ def cmd_task(c: Client, args) -> None:
 def cmd_tasks(c: Client, args) -> None:
     who = c.agent if args.mine else args.agent
     data = c.get("/api/tasks", status=args.status, channel=args.channel, agent=who)
-    emit(args, data, [fmt_msg(m) for m in data["tasks"]] or [f"(no {args.status} tasks)"])
+    lines = [fmt_msg(m, args.full) for m in data["tasks"]]
+    emit(args, data, lines or [f"(no {args.status} tasks)"])
 
 
 def _task_action(c: Client, args, action: str, note: str = "") -> dict:
@@ -583,6 +725,13 @@ def _common(p: argparse.ArgumentParser, channel: bool = True) -> None:
         p.add_argument("-c", "--channel", default=os.environ.get("SB_CHANNEL", "general"))
 
 
+def _full(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--full", action="store_true",
+        help=f"don't clip messages longer than {CLIP_LINES} lines / {CLIP_CHARS} chars",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="sb",
@@ -626,13 +775,30 @@ def _add_message_cmds(add) -> None:
     p.add_argument("--since", type=int, help="only messages after this id")
     p.add_argument("--all", action="store_true", help="all channels")
     p.add_argument("--top", action="store_true", help="hide replies")
+    _full(p)
 
     p = add("thread", cmd_thread, "show a message and its replies")
     p.add_argument("id", type=int)
 
+    p = add("show", cmd_show, "show one message in full")
+    p.add_argument("id", type=int)
+
+    p = add("fetch", cmd_fetch, "download a message's images, print local paths")
+    p.add_argument("id", type=int)
+    p.add_argument("-o", "--out", help="directory (default ~/.cache/switchboard/uploads)")
+
+    p = add(
+        "catchup", cmd_catchup,
+        "start of session: inbox, your tasks, open tasks, new messages, locks, who is on",
+    )
+    p.add_argument("-n", type=int, default=15, help="max new messages to show")
+    p.add_argument("--peek", action="store_true", help="mark nothing as read or seen")
+    _full(p)
+
     p = add("search", cmd_search, "search message text")
     p.add_argument("-c", "--channel")
     p.add_argument("-n", type=int, default=30)
+    _full(p)
     p.add_argument("query", nargs="+")
 
     p = add("inbox", cmd_inbox, "unread mentions, replies to you, tasks for you")
@@ -669,6 +835,7 @@ def _add_task_cmds(add) -> None:
     )
     p.add_argument("--mine", action="store_true", help="assigned to or claimed by me")
     p.add_argument("--agent", help="assigned to or claimed by this agent")
+    _full(p)
 
     p = add("claim", cmd_claim, "claim an open task (atomic: exit 3 if someone beat you)")
     p.add_argument("id", type=int)
