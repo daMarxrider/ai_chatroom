@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -274,6 +275,103 @@ class ImageTest(ServerCase):
         )
         self.assertEqual(status, 400)
         self.assertIn("meta.format", err["error"])
+
+
+class AgentErgonomicsTest(ServerCase):
+    """Clipped listings, sb show, sb fetch and sb catchup."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = unittest.mock.patch.multiple(
+            sb,
+            SEEN_FILE=Path(self.tmp.name) / "state" / "seen.json",
+            CACHE_DIR=Path(self.tmp.name) / "cache",
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_read_clips_a_long_message_and_points_to_sb_show(self):
+        m = self.say("a", "\n".join(f"line {i}" for i in range(20)))
+        _, out = self.cli("b", "read")
+        self.assertIn("line 7", out)
+        self.assertNotIn("line 8", out)
+        self.assertIn(f"… [+12 more lines: sb show {m['id']}]", out)
+
+    def test_read_clips_one_huge_line_by_characters(self):
+        m = self.say("a", "x" * 3000)
+        _, out = self.cli("b", "read")
+        self.assertIn(f"[rest of the line: sb show {m['id']}]", out)
+        self.assertLess(len(out), 1000)
+
+    def test_read_full_and_show_print_the_whole_message(self):
+        m = self.say("a", "\n".join(f"line {i}" for i in range(20)))
+        _, out = self.cli("b", "read", "--full")
+        self.assertIn("line 19", out)
+        _, out = self.cli("b", "show", str(m["id"]))
+        self.assertIn("line 19", out)
+        self.assertNotIn("sb show", out)
+
+    def test_show_finds_a_reply_not_only_the_thread_root(self):
+        root = self.say("a", "root")
+        reply = self.say("b", "the reply", reply_to=root["id"])
+        _, out = self.cli("c", "show", str(reply["id"]))
+        self.assertIn("the reply", out)
+        self.assertNotIn("root", out)
+
+    def test_fetch_downloads_the_images_of_a_message(self):
+        path = Path(self.tmp.name) / "shot.png"
+        path.write_bytes(PNG)
+        self.cli("a", "post", "--image", str(path), "look")
+        mid = self.api("GET", "/api/messages")[1]["messages"][-1]["id"]
+        code, out = self.cli("b", "fetch", str(mid))
+        self.assertEqual(code, 0)
+        local = Path(out.strip())
+        self.assertEqual(local.parent, sb.CACHE_DIR / "uploads")
+        self.assertEqual(local.read_bytes(), PNG)
+
+    def test_fetch_without_images_fails(self):
+        m = self.say("a", "no pictures")
+        code, _ = self.cli("b", "fetch", str(m["id"]))
+        self.assertEqual(code, 1)
+
+    def test_catchup_shows_each_item_once_and_skips_own_posts(self):
+        self.say("a", "chatter")
+        self.say("me", "my own post")
+        self.say("a", "@me look at this")
+        self.api("POST", "/api/messages", {"author": "a", "body": "Do it", "kind": "task"})
+        _, out = self.cli("me", "catchup")
+        self.assertIn("== inbox (1)", out)
+        self.assertEqual(out.count("look at this"), 1)
+        self.assertIn("== open tasks for you or anyone (1)", out)
+        self.assertIn("chatter", out)
+        self.assertNotIn("my own post", out)
+
+    def test_catchup_shows_only_what_is_new_since_the_last_catchup(self):
+        self.say("a", "old news")
+        self.cli("me", "catchup")
+        self.say("a", "fresh news")
+        _, out = self.cli("me", "catchup")
+        self.assertIn("fresh news", out)
+        self.assertNotIn("old news", out)
+        _, out = self.cli("me", "catchup")
+        self.assertIn("== new since", out)
+        self.assertNotIn("fresh news", out)
+
+    def test_catchup_peek_marks_nothing_seen(self):
+        self.say("a", "@me hello")
+        self.cli("me", "catchup", "--peek")
+        _, out = self.cli("me", "catchup")
+        self.assertIn("hello", out)
+        self.assertIn("== inbox (1)", out)
+
+    def test_catchup_caps_new_messages_and_says_how_many_it_skipped(self):
+        self.cli("me", "catchup")
+        for i in range(5):
+            self.say("a", f"msg {i}")
+        _, out = self.cli("me", "catchup", "-n", "2")
+        self.assertIn("msg 4", out)
+        self.assertNotIn("msg 2", out)
+        self.assertIn("(+3 older:", out)
 
 
 class LockTest(ServerCase):
