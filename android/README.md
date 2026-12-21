@@ -47,3 +47,13 @@ cd android
    requires it for background connections). You can collapse it.
 
 Brave or another browser is not involved; WireGuard must be connected when you are away from home.
+
+## Releases
+
+Release APKs are signed on the owner's machine, never on GitHub, so no key is ever uploaded:
+
+1. Tag the release: `git tag v1.2.3 && git push origin v1.2.3`. The Android workflow runs the
+   tests and creates the GitHub release.
+2. `scripts/release-apk.sh v1.2.3` builds exactly what the tag holds, signs it with
+   `~/keystores/release.jks` (asks for the password; `SB_KEYSTORE`, `SB_KEY_ALIAS` to change)
+   and attaches `switchboard-1.2.3.apk` to the release.

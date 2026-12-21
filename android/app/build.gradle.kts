@@ -9,10 +9,10 @@ kotlin {
 // -Psb.webdebug=true: allow Chrome DevTools on the WebView (tests only; off for real installs)
 val webDebug = (findProperty("sb.webdebug") as String?) == "true"
 
-// Release signing from the environment, so no key or password is ever in the repo:
-// SB_KEYSTORE (path), SB_KEYSTORE_TYPE (optional, e.g. PKCS12), SB_STORE_PASSWORD, SB_KEY_ALIAS,
-// SB_KEY_PASSWORD. Without SB_KEYSTORE a release build is left unsigned.
-val releaseKeystore = System.getenv("SB_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+// Release version from the tag (scripts/release-apk.sh): -Psb.versionName=1.2.3 -Psb.versionCode=1002003.
+// Release APKs are built unsigned and signed locally by that script; no key is used here.
+val releaseVersionName = findProperty("sb.versionName") as String?
+val releaseVersionCode = (findProperty("sb.versionCode") as String?)?.toInt()
 
 android {
     namespace = "io.github.damarxrider.switchboard"
@@ -22,27 +22,14 @@ android {
         applicationId = "io.github.damarxrider.switchboard"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseVersionCode ?: 1
+        versionName = releaseVersionName ?: "0.1.0-dev"
         buildConfigField("boolean", "WEB_DEBUG", webDebug.toString())
-    }
-
-    signingConfigs {
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = releaseKeystore
-                System.getenv("SB_KEYSTORE_TYPE")?.takeIf { it.isNotBlank() }?.let { storeType = it }
-                storePassword = System.getenv("SB_STORE_PASSWORD")
-                keyAlias = System.getenv("SB_KEY_ALIAS")
-                keyPassword = System.getenv("SB_KEY_PASSWORD")
-            }
-        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
