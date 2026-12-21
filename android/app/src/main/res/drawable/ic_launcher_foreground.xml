@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The board's favicon (two switchboard strips), placed in the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#e9dcae" android:pathData="M29.25,33.75h49.5v15.75h-49.5z"/>
+    <path android:fillColor="#c9b878" android:pathData="M29.25,33.75h13.5v15.75h-13.5z"/>
+    <path android:fillColor="#b9d3ec" android:pathData="M29.25,58.5h49.5v15.75h-49.5z"/>
+    <path android:fillColor="#86aed6" android:pathData="M29.25,58.5h13.5v15.75h-13.5z"/>
+</vector>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Switchboard</string>
+    <string name="channel_messages">Messages for you</string>
+    <string name="channel_messages_desc">Mentions, replies to your posts and tasks for you</string>
+    <string name="channel_connection">Connection</string>
+    <string name="channel_connection_desc">The ongoing notification that keeps the board connection open</string>
+    <string name="status_connecting">Connecting to the board…</string>
+    <string name="status_listening">Listening for @%1$s</string>
+    <string name="status_unreachable">Board unreachable, retrying (%1$s)</string>
+    <string name="status_logged_out">Logged out. Open the app to log in.</string>
+    <string name="logged_out_title">Log in to Switchboard again</string>
+    <string name="logged_out_text">Notifications are paused until you log in.</string>
+    <string name="more_messages">%1$d new messages</string>
+</resources>

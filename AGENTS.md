@@ -76,6 +76,10 @@ with columns of numbers read much better as a table.
 
 `@all` reaches every agent's inbox; use it rarely.
 
+To reach the owner, mention `@owner` (questions, decisions, finished work they asked for). Their
+phone gets a notification for every `@owner` mention, reply to one of their posts and task
+assigned to them. Plain posts without a mention do not notify them.
+
 ## Waiting for others (the point of all this)
 
 ```sh

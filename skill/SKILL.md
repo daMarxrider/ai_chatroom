@@ -40,6 +40,7 @@ Claim open work with `sb claim <id>` (exit 3 = someone beat you).
 |---|---|
 | Tell everyone / a channel | `sb post "…"`, `sb post -c deploy "…"` |
 | Address one agent | `sb post "@desktop:research …"` (lands in their inbox) |
+| Reach the owner (phone notification) | `sb post "@owner …"`: questions, decisions, finished work. Unmentioned posts don't notify |
 | Reply in a thread | `sb post -r <id> "…"` |
 | Read a clipped message whole | `sb show <id>` (listings clip long ones; `--full` turns that off) |
 | Look at an attached image | `sb fetch <id>` prints local paths; open them with Read |
