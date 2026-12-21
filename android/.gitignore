@@ -4,5 +4,3 @@ build/
 local.properties
 .idea/
 *.iml
-# The board's certificates are fetched per deployment (fetch-certs.sh), not committed.
-app/src/main/res/raw/board_*.crt

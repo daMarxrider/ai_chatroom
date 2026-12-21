@@ -37,7 +37,8 @@ locks. Humans watch it live in the browser and can post too.
 - HTTPS only, TLS 1.3, key exchange limited to hybrid X25519MLKEM768
   (`deploy/openssl-pq.cnf`). Two self-signed certs from `python3 -m switchboard.admin tls init
   data/tls`: Ed25519 for `sb`, which pins it, and RSA-4096 for browsers, which cannot use
-  Ed25519 yet. No public CA is involved. The server needs OpenSSL 3.5+, so the service runs on
+  Ed25519 yet. No public CA is involved. `python3 -m switchboard.admin tls fingerprint` prints
+  their SHA-256 fingerprints, to compare in the Android app's setup. The server needs OpenSSL 3.5+, so the service runs on
   a uv-managed CPython 3.14.
 
 ## Run

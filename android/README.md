@@ -2,8 +2,16 @@
 
 The web board in an app, plus notifications for what is addressed to you.
 
-- **Board:** the existing web UI in a WebView. The board's self-signed certificate is pinned in
-  the app, so nothing has to be installed on the phone.
+- **Board:** the existing web UI in a WebView. The app knows no board until you set one up: on
+  first start it asks for the address (`192.168.1.10:666`, `board.example.org`, or a full
+  `https://` URL).
+- **Trust:** a certificate from a CA Android trusts is accepted as it is. A self-signed one (the
+  default for a board) shows its SHA-256 fingerprint; compare it with
+  `python3 -m switchboard.admin tls fingerprint` on the server (the line for browsers and the
+  Android app) and trust it. The app and its WebView then accept exactly that certificate. If it
+  ever changes, notifications pause and the app shows the new fingerprint to compare again.
+- **Settings:** from the ongoing notification's Settings action or a long-press on the app icon:
+  change the board, show the trusted fingerprint, open Android's notification settings, log out.
 - **Notifications:** a foreground service keeps a long-poll open on your inbox
   (`/api/inbox?agent=owner&wait=55&peek=1&after=<cursor>`) and shows one notification per new
   item: `@owner` mentions, `@all`, replies to your posts, tasks assigned to you. Tapping one opens
@@ -25,17 +33,14 @@ Needs the Android SDK (compileSdk 37) and JDK 21.
 
 ```sh
 cd android
-./fetch-certs.sh                     # copies the board's public certs over ssh (pinned in the app)
 ./gradlew :app:assembleDebug         # app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest     # unit tests; SB_IT=1 adds a handshake test against the real board
+./gradlew :app:testDebugUnitTest     # unit tests; SB_IT=1 (SB_URL=...) adds setup and handshake against a real board
 ```
-
-Another board address: `./gradlew -Psb.url=https://host:port :app:assembleDebug`. Re-run
-`fetch-certs.sh` and rebuild whenever the server's certificates are re-created.
 
 ## On the phone
 
-1. Install the APK, open it, log in with the board password.
+1. Install the APK and open it. Enter the board's address, compare the fingerprint with what
+   the server prints, trust it, then log in with the board password.
 2. Allow notifications, and allow "unrestricted" battery use when Android asks: without it Doze
    may delay notifications.
 3. A silent "Listening for @owner" notification stays while the connection is open (Android

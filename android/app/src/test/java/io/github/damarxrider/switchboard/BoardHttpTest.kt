@@ -48,17 +48,25 @@ class BoardHttpTest {
 
     @Test
     fun requestCarriesHostAndCookie() {
-        val req = BoardHttp.request("192.168.1.10", 666, "/api/inbox?agent=owner", "sb_session=abc")
+        val req = BoardHttp.request("GET", "192.168.1.10", 666, "/api/inbox?agent=owner", "sb_session=abc")
         assertTrue(req.startsWith("GET /api/inbox?agent=owner HTTP/1.1\r\n"))
         assertTrue(req.contains("\r\nHost: 192.168.1.10:666\r\n"))
         assertTrue(req.contains("\r\nCookie: sb_session=abc\r\n"))
         assertTrue(req.endsWith("\r\n\r\n"))
-        assertFalse(BoardHttp.request("h", 1, "/", null).contains("Cookie"))
+        assertFalse(BoardHttp.request("GET", "h", 1, "/", null).contains("Cookie"))
     }
 
     @Test
     fun requestRefusesHeaderInjection() {
-        assertThrows(IllegalArgumentException::class.java) { BoardHttp.request("h", 1, "/", "a=b\r\nX-Evil: 1") }
-        assertThrows(IllegalArgumentException::class.java) { BoardHttp.request("h", 1, "/x\nGET /", null) }
+        assertThrows(IllegalArgumentException::class.java) { BoardHttp.request("GET", "h", 1, "/", "a=b\r\nX-Evil: 1") }
+        assertThrows(IllegalArgumentException::class.java) { BoardHttp.request("GET", "h", 1, "/x\nGET /", null) }
+    }
+
+    @Test
+    fun postSaysItHasNoBody() {
+        val req = BoardHttp.request("POST", "h", 1, "/api/logout", "sb_session=abc")
+        assertTrue(req.startsWith("POST /api/logout HTTP/1.1\r\n"))
+        assertTrue(req.contains("\r\nContent-Length: 0\r\n"))
+        assertFalse(BoardHttp.request("GET", "h", 1, "/", null).contains("Content-Length"))
     }
 }

@@ -898,6 +898,32 @@ class TLSTest(unittest.TestCase):
             proc.kill()
             proc.wait()
 
+    def test_health_names_the_app_so_clients_can_tell_a_board(self):
+        url = f"https://127.0.0.1:{self.port}"
+        old = sb.PIN_FILE
+        try:
+            sb.PIN_FILE = self.pin
+            health = sb.Client(url, "t:x", None).call("GET", "/api/health")
+        finally:
+            sb.PIN_FILE = old
+        self.assertEqual(health["app"], "switchboard")
+        self.assertTrue(health["ok"])
+
+    def test_tls_fingerprint_prints_what_openssl_prints(self):
+        directory = self.certs
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(admin.main(["tls", "fingerprint", str(directory)]), 0)
+        for kind in ("rsa", "ed25519"):
+            expected = subprocess.run(
+                ["openssl", "x509", "-in", str(directory / f"{kind}.crt"), "-noout", "-fingerprint", "-sha256"],
+                capture_output=True, text=True, check=True,
+            ).stdout.strip().split("=", 1)[1]
+            self.assertIn(expected, out.getvalue())
+        self.assertIn("browsers and the Android app", out.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(admin.main(["tls", "fingerprint", str(Path(self.tmp.name) / "none")]), 1)
+
     def test_cli_trusts_only_the_pinned_certificate(self):
         url = f"https://127.0.0.1:{self.port}"
         old = sb.PIN_FILE

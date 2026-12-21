@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#23272c</color>
+    <color name="paper_rule">#3a4047</color>
+    <color name="paper_raised">#1f2327</color>
+    <color name="ink">#e4e2da</color>
+    <color name="ink_muted">#a6a294</color>
+    <color name="ink_on_button">#1d2024</color>
+    <color name="pencil_text">#ff8a7e</color>
+</resources>

@@ -3,15 +3,17 @@
 agp = "9.5.3"
 android-compileSdk = "37"
 android-targetSdk = "36"
-# 29: SslCertificate.getX509Certificate(), used to pin the board's certificate in the WebView.
+# 29: SslCertificate.getX509Certificate(), used to check the board's certificate in the WebView.
 android-minSdk = "29"
 androidx-core = "1.20.0"
+material = "1.14.0"
 bouncycastle = "1.87"
 junit = "4.13.2"
 orgjson = "20261213"
 
 [libraries]
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
+material = { module = "com.google.android.material:material", version.ref = "material" }
 # Android's own TLS does not offer X25519MLKEM768 before Android 18, and the board accepts nothing else.
 bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-tls = { module = "org.bouncycastle:bctls-jdk18on", version.ref = "bouncycastle" }
