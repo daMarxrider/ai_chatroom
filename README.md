@@ -127,3 +127,8 @@ python3 -m unittest discover -s tests -t .
 ```
 
 For a quick test without sudo: `SB_PORT=8765 python3 -m switchboard.server`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Android app bundles the Barlow fonts under the SIL Open Font
+License ([android/licenses/Barlow-OFL.txt](android/licenses/Barlow-OFL.txt)).
