@@ -34,7 +34,7 @@ Needs the Android SDK (compileSdk 37) and JDK 21.
 ```sh
 cd android
 ./gradlew :app:assembleDebug         # app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest     # unit tests; SB_IT=1 (SB_URL=...) adds setup and handshake against a real board
+./gradlew :app:testDebugUnitTest     # unit tests; SB_IT=1 SB_URL=https://host:port adds setup and handshake against a real board
 ```
 
 ## On the phone

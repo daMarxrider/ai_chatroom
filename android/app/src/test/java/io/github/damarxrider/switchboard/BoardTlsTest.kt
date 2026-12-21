@@ -74,14 +74,15 @@ class BoardTlsTest {
     }
 
     /**
-     * Against a real board (SB_IT=1, SB_URL to pick one): BouncyCastle negotiates X25519MLKEM768
+     * Against a real board (SB_IT=1 SB_URL=https://host:port): BouncyCastle negotiates X25519MLKEM768
      * (a board accepts nothing else), setup's probe sees a self-signed certificate, and once that
      * fingerprint is trusted the app's own connection works and is refused without a session.
      */
     @Test
     fun setupAndTrustAgainstARealBoard() {
-        assumeTrue(System.getenv("SB_IT") == "1")
-        val uri = (Board.parse(System.getenv("SB_URL") ?: "https://192.168.1.10:666") as Board.Parsed.Ok).uri
+        val url = System.getenv("SB_URL")
+        assumeTrue(System.getenv("SB_IT") == "1" && url != null)
+        val uri = (Board.parse(url!!) as Board.Parsed.Ok).uri
         val probe = BoardProbe(noCas, HttpsURLConnection.getDefaultHostnameVerifier()).probe(uri)
         assertTrue("$probe", probe is BoardProbe.Result.Confirm)
         val pin = (probe as BoardProbe.Result.Confirm).fingerprint
