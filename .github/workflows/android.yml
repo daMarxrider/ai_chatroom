@@ -1,12 +1,11 @@
-# Tests the Android app. A v* tag creates the GitHub release; the signed APK is attached from the
-# owner's machine with scripts/release-apk.sh, so no signing key is ever stored on GitHub.
+# Tests the Android app. On a v* tag (pushed by hand, or dispatched by tag.yml for every merge) it
+# creates the GitHub release; the signed APK is attached from the owner's machine
+# (scripts/release-apk-watch.sh), so no signing key is ever stored on GitHub.
 name: Android
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
