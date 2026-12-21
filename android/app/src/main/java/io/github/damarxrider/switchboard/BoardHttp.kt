@@ -19,7 +19,8 @@ class BoardHttp(private val base: URI, private val ssl: SSLContext) {
 
     private val port = if (base.port == -1) 443 else base.port
 
-    fun get(pathAndQuery: String, cookie: String?, timeoutMs: Int): Response {
+    /** [onSent] runs once the request is out, i.e. the board is reachable (a long-poll may then wait). */
+    fun get(pathAndQuery: String, cookie: String?, timeoutMs: Int, onSent: () -> Unit = {}): Response {
         val socket = ssl.socketFactory.createSocket() as SSLSocket
         socket.use {
             val bc = it as? BCSSLSocket ?: throw IOException("TLS socket is not BouncyCastle's: ${it.javaClass}")
@@ -33,6 +34,7 @@ class BoardHttp(private val base: URI, private val ssl: SSLContext) {
             val out = it.outputStream
             out.write(request(base.host, port, pathAndQuery, cookie).toByteArray(Charsets.ISO_8859_1))
             out.flush()
+            onSent()
             return readResponse(it.inputStream)
         }
     }

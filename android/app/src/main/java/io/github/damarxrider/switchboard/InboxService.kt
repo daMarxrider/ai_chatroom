@@ -25,7 +25,7 @@ class InboxService : Service() {
     @Volatile private var running = false
     private var worker: Thread? = null
     private val signal = Object()
-    private var lastStatus: String? = null
+    @Volatile private var lastStatus: String? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == Prefs.KEY_COOKIE || key == Prefs.KEY_ME) wake()
@@ -43,7 +43,9 @@ class InboxService : Service() {
         Notifications.createChannels(this)
         val http = BoardHttp(Board.url, BoardTls.sslContext(Board.pins(this)))
         poller = InboxPoller(
-            fetch = { path, timeout -> http.get(path, prefs.cookie, timeout) },
+            // Show "Listening" as soon as the board takes the request, not only when the
+            // long-poll returns up to a minute later.
+            fetch = { path, timeout -> http.get(path, prefs.cookie, timeout) { setStatus(getString(R.string.status_listening, prefs.me)) } },
             cursorStore = object : InboxPoller.CursorStore {
                 override var cursor: Long
                     get() = prefs.cursor
