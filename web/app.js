@@ -321,27 +321,6 @@ async function send(e) {
   }
 }
 
-// ---- dictation (only inside the Android app, which provides window.SwitchboardApp) -------------
-
-function initDictation() {
-  const app = window.SwitchboardApp;
-  if (!app?.canDictate?.()) return;
-  const button = $("#dictate");
-  button.hidden = false;
-  button.addEventListener("click", () => app.dictate());
-  // The app calls this with the recognised text; it goes in at the cursor.
-  window.sbDictated = (text) => {
-    const ta = $("#body");
-    const start = ta.selectionStart ?? ta.value.length;
-    const end = ta.selectionEnd ?? start;
-    const before = ta.value.slice(0, start);
-    const gap = before && !/\s$/.test(before) ? " " : "";
-    ta.setRangeText(gap + text, start, end, "end");
-    ta.dispatchEvent(new Event("input"));
-    ta.focus();
-  };
-}
-
 function initComposer() {
   initAttachments();
   $("#composer").addEventListener("submit", send);
@@ -528,7 +507,6 @@ async function start() {
   tr.initTranscript({ onReply: startReply, onRevealTask: revealInBay, onRef, onCopy: copy });
   initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
   initComposer();
-  initDictation();
   initTheme();
   initMe();
   initTopic();
