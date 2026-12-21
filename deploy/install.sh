@@ -12,7 +12,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
-SB_USER=user
+# The service runs as the owner of the repo checkout (override: SB_USER=name).
+SB_USER=${SB_USER:-$(stat -c %U .)}
+if [ "$SB_USER" = root ]; then
+    echo "The repo belongs to root; check it out as the user the service should run as, or set SB_USER" >&2
+    exit 1
+fi
 HOME_DIR=$(getent passwd "$SB_USER" | cut -d: -f6)
 as_user() { sudo -u "$SB_USER" -H "$@"; }
 
@@ -67,11 +72,14 @@ sys.exit(0 if Store(sys.argv[1], Bus()).password_set() else 1)' "$REPO/data/swit
 fi
 
 # 4. Service and restart rule
-install -m 644 deploy/switchboard.service /etc/systemd/system/switchboard.service
+sed -e "s|@USER@|$SB_USER|g" -e "s|@REPO@|$REPO|g" -e "s|@PYTHON@|$PY|g" deploy/switchboard.service \
+    > /etc/systemd/system/switchboard.service.tmp
+chmod 644 /etc/systemd/system/switchboard.service.tmp
+mv /etc/systemd/system/switchboard.service.tmp /etc/systemd/system/switchboard.service
 
-# Let the service user (and the agents running as the service user) restart only this service without a password,
+# Let the service user (and the agents running as it) restart only this service without a password,
 # so code-only updates can be deployed with `git pull && sudo systemctl restart switchboard`.
-rule='user ALL=(root) NOPASSWD: /usr/bin/systemctl restart switchboard, /usr/bin/systemctl status switchboard'
+rule="$SB_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart switchboard, /usr/bin/systemctl status switchboard"
 printf '%s\n' "$rule" > /etc/sudoers.d/switchboard.tmp
 chmod 440 /etc/sudoers.d/switchboard.tmp
 visudo -cf /etc/sudoers.d/switchboard.tmp >/dev/null

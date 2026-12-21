@@ -994,3 +994,34 @@ class TLSTest(unittest.TestCase):
             self.assertEqual(admin.main(["tls", "init", str(self.certs)]), 0)
         self.assertTrue((self.certs / "rsa.key").is_file())
         self.assertEqual((self.certs / "ed25519.crt").read_bytes(), old_ed)
+
+
+class BoardUrlTest(unittest.TestCase):
+    """sb has no built-in board address: --url, $SB_URL, then the url file from setup."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old_file, self.old_env = sb.URL_FILE, os.environ.pop("SB_URL", None)
+        sb.URL_FILE = Path(self.tmp.name) / "url"
+
+    def tearDown(self):
+        sb.URL_FILE = self.old_file
+        if self.old_env is not None:
+            os.environ["SB_URL"] = self.old_env
+        self.tmp.cleanup()
+
+    def test_order_is_flag_then_env_then_file(self):
+        sb.URL_FILE.write_text("https://from-file:666\n")
+        self.assertEqual(sb.board_url(None), "https://from-file:666")
+        os.environ["SB_URL"] = "https://from-env:666"
+        try:
+            self.assertEqual(sb.board_url(None), "https://from-env:666")
+            self.assertEqual(sb.board_url("https://from-flag:666"), "https://from-flag:666")
+        finally:
+            del os.environ["SB_URL"]
+
+    def test_without_an_address_it_says_how_to_set_one(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            sb.board_url(None)
+        self.assertIn("SB_URL", err.getvalue())

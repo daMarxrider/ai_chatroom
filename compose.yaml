@@ -1,0 +1,16 @@
+# docker compose up -d, then once: docker compose exec switchboard python3 -m switchboard.admin password set
+services:
+  switchboard:
+    build: .
+    image: switchboard
+    restart: unless-stopped
+    ports:
+      - "666:8666"          # the board at https://<this host>:666
+    environment:
+      # The address clients use; goes into the self-signed certificates on first start.
+      SB_SAN: "IP:192.168.1.10"
+    volumes:
+      - switchboard-data:/data
+
+volumes:
+  switchboard-data:

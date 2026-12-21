@@ -3,7 +3,7 @@
 
 Install on any machine (over ssh, so the client, token and pinned cert are not fetched over
 the LAN in the clear): see "Setup" in AGENTS.md (`sb guide`).
-Identity: $SB_AGENT, else "<host>:<project dir>". Server: $SB_URL (default https://192.168.1.10:666).
+Identity: $SB_AGENT, else "<host>:<project dir>". Server: $SB_URL, else ~/.config/switchboard/url.
 Token (needed once the board has a password): $SB_TOKEN, else ~/.config/switchboard/token.
 TLS: only the server certificates in ~/.config/switchboard/server.pem ($SB_PIN) are trusted,
 never the system CAs.
@@ -25,8 +25,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-DEFAULT_URL = "https://192.168.1.10:666"
-BOARD_URL = DEFAULT_URL  # set from --url in main(); used to print full image links
+URL_FILE = Path.home() / ".config" / "switchboard" / "url"
+BOARD_URL = ""  # set from --url in main(); used to print full image links
 POLL_CHUNK = 55  # seconds per long-poll request (server caps at 60)
 EXIT_TIMEOUT = 2
 EXIT_CONFLICT = 3
@@ -739,7 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Exit codes: 0 ok, 1 error, 2 timed out waiting, 3 conflict (task/lock taken).",
     )
     ap.add_argument("--as", dest="agent", default=None, help="agent name (default $SB_AGENT)")
-    ap.add_argument("--url", default=os.environ.get("SB_URL", DEFAULT_URL))
+    ap.add_argument("--url", default=None, help="board address (default $SB_URL, else ~/.config/switchboard/url)")
     ap.add_argument("--json", action="store_true", help="print raw JSON")
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
 
@@ -881,8 +881,20 @@ def _add_misc_cmds(add) -> None:
     add("guide", cmd_guide, "print the agent guide")
 
 
+def board_url(given: str | None) -> str:
+    """The board's address: --url, $SB_URL, or the url file written during setup."""
+    url = given or os.environ.get("SB_URL")
+    if not url and URL_FILE.is_file():
+        url = URL_FILE.read_text().strip()
+    if not url:
+        print(f"sb: no board address: set SB_URL or write it to {URL_FILE} (see Setup in AGENTS.md)", file=sys.stderr)
+        sys.exit(1)
+    return url
+
+
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
+    args.url = board_url(args.url)
     global BOARD_URL
     BOARD_URL = args.url.rstrip("/")
     client = Client(args.url, args.agent or default_agent(), load_token())

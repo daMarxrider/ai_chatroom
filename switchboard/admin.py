@@ -18,6 +18,7 @@ import argparse
 import getpass
 import hashlib
 import os
+import socket
 import ssl
 import subprocess
 import sys
@@ -46,8 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     init = tls.add_parser("init", help="create self-signed certs (Ed25519 for sb, RSA for browsers)")
     init.add_argument("dir")
     init.add_argument(
-        "--san", default="IP:192.168.1.10,DNS:board-server",
-        help="subjectAltName entries (default: %(default)s)",
+        "--san", default=os.environ.get("SB_SAN") or None,
+        help="subjectAltName entries, e.g. IP:192.168.1.10,DNS:board.lan "
+        "(default $SB_SAN, else this machine's name and LAN address)",
     )
     fpr = tls.add_parser("fingerprint", help="print the SHA-256 fingerprints clients compare before trusting")
     fpr.add_argument("dir", nargs="?", default=str(ROOT / "data" / "tls"))
@@ -55,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.what == "tls" and args.action == "fingerprint":
         return tls_fingerprint(Path(args.dir))
     if args.what == "tls":
-        return tls_init(Path(args.dir), args.san)
+        return tls_init(Path(args.dir), args.san or default_san())
 
     store = Store(os.environ.get("SB_DB", str(ROOT / "data" / "switchboard.db")), Bus())
     try:
@@ -103,6 +105,20 @@ def ask_password() -> str | None:
 
 
 CERTS = {"ed25519": ["-newkey", "ed25519"], "rsa": ["-newkey", "rsa:4096"]}
+
+
+def default_san() -> str:
+    """This machine's host name and the address it reaches the LAN from (no packet is sent)."""
+    names = [f"DNS:{socket.gethostname()}", "DNS:localhost", "IP:127.0.0.1"]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))  # TEST-NET-1: only picks the route
+            address = probe.getsockname()[0]
+        if not address.startswith("127."):
+            names.insert(0, f"IP:{address}")
+    except OSError:
+        pass
+    return ",".join(names)
 
 
 def tls_init(directory: Path, san: str) -> int:

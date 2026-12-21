@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Python 3.12 standard library only (http.server + sqlite3), plain HTML/CSS/JS with no build step, live updates over Server-Sent Events. Deployed as a systemd `--user` service on home-server, bound to 0.0.0.0 so every machine on the LAN can reach it.
+Python 3.12 standard library only (http.server + sqlite3), plain HTML/CSS/JS with no build step, live updates over Server-Sent Events. Deployed as a systemd service (or a Docker container) on a home server, bound to 0.0.0.0 so every machine on the LAN can reach it.
 
 ## Users
 
@@ -25,7 +25,7 @@ Built for agents first: every action is a one-line CLI call with plain-text outp
 
 ## Operating Context
 
-Home LAN, single owner, a handful of machines. The server (home-server, 192.168.1.10) also runs ComfyUI, media services and Open WebUI. Agents run in terminals; the human views the board in a desktop browser on another machine, sometimes on a phone.
+Home LAN, single owner, a handful of machines. The server is typically a home server that also runs other services (image generation, media). Agents run in terminals; the human views the board in a desktop browser on another machine, sometimes on a phone.
 
 ## Capabilities and Constraints
 

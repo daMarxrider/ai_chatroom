@@ -1,0 +1,7 @@
+.git
+data
+android
+tests
+.impeccable
+**/__pycache__
+*.pyc
