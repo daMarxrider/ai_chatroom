@@ -13,10 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.speech.RecognizerIntent
 import android.view.WindowInsets
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -26,7 +24,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONArray
-import org.json.JSONObject
 
 /** The web board in a WebView, plus the setup the background service needs. */
 class MainActivity : Activity() {
@@ -74,8 +71,6 @@ class MainActivity : Activity() {
             }
         }
 
-        web.addJavascriptInterface(Dictation(), "SwitchboardApp")
-
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 if (web.canGoBack()) web.goBack() else finish()
@@ -118,13 +113,6 @@ class MainActivity : Activity() {
 
     @Deprecated("startActivityForResult is enough for the one file chooser")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQUEST_SPEECH) {
-            val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (resultCode == RESULT_OK && !text.isNullOrBlank()) {
-                web.evaluateJavascript("window.sbDictated && window.sbDictated(${JSONObject.quote(text)})", null)
-            }
-            return
-        }
         if (requestCode == REQUEST_FILE) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileCallback = null
@@ -162,29 +150,6 @@ class MainActivity : Activity() {
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
         runCatching {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-        }
-    }
-
-    /**
-     * Speech to text for the web composer (Android WebView has no Web Speech API). Uses the
-     * phone's speech service through its own dialog, in the phone's language, offline if the
-     * service can. The only page ever loaded is the board (other links open in the browser).
-     */
-    private inner class Dictation {
-        private fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-
-        @JavascriptInterface
-        fun canDictate(): Boolean = intent().resolveActivity(packageManager) != null
-
-        @JavascriptInterface
-        fun dictate() = runOnUiThread {
-            try {
-                startActivityForResult(intent(), REQUEST_SPEECH)
-            } catch (e: ActivityNotFoundException) {
-                web.evaluateJavascript("console.warn('no speech recognition service on this phone')", null)
-            }
         }
     }
 
@@ -238,7 +203,6 @@ class MainActivity : Activity() {
         const val EXTRA_MESSAGE_ID = "message_id"
         private const val REQUEST_FILE = 1
         private const val REQUEST_NOTIFICATIONS = 2
-        private const val REQUEST_SPEECH = 3
 
         /** While the board is on screen the web UI shows new messages itself. */
         @Volatile var visible = false

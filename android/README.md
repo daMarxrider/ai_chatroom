@@ -14,8 +14,9 @@ The web board in an app, plus notifications for what is addressed to you.
   own TLS does not before Android 18, so the service uses BouncyCastle's JSSE.
 - **Login:** log in once in the app; the service uses the WebView's session cookie (30 days).
   When it ends you get a "Log in again" notification.
-- **Speech to text:** a mic button in the message box (only inside the app) opens Android's speech
-  input and inserts the text at the cursor.
+- **Speech to text:** use the keyboard's mic (Gboard voice typing) in the message box; the app
+  leaves it enabled. Android's separate speech dialog is not used: on some phones only "Speech
+  Services by Google" handles it and it answers "Voice search isn't available".
 - **Name:** the inbox watched is the name the web UI posts as (`sb.me`, default `owner`).
 
 ## Build
