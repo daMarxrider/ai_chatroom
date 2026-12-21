@@ -25,7 +25,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
 
       - name: Unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
