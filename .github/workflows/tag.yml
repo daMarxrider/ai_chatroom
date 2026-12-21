@@ -1,0 +1,54 @@
+# Tags every merge into main with the next semantic version, chosen by the merged PR's labels:
+#   release: major  -> breaking change   (v1.4.2 -> v2.0.0)
+#   release: minor  -> new feature       (v1.4.2 -> v1.5.0)
+#   no label        -> bugfix / cosmetic (v1.4.2 -> v1.4.3)
+# A tag pushed by hand also works; later merges continue from it. The tag's release is created by
+# android.yml; the signed APK is attached from the owner's machine (scripts/release-apk-watch.sh).
+name: tag
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write  # dispatch android.yml
+  pull-requests: read  # labels of the merged PR
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create next version tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git tag --points-at HEAD 'v*')" ]; then
+            echo "HEAD already tagged"; exit 0
+          fi
+          last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$last" ]; then
+            next=v1.0.0
+          else
+            IFS=. read -r major minor patch <<< "${last#v}"
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)/pulls" \
+              --jq '[.[].labels[].name] | join(",")' || true)
+            case ",$labels," in
+              *",release: major,"*) next="v$((major + 1)).0.0" ;;
+              *",release: minor,"*) next="v$major.$((minor + 1)).0" ;;
+              *) next="v$major.$minor.$((patch + 1))" ;;
+            esac
+          fi
+          git tag "$next"
+          git push origin "$next"
+          echo "Tagged $next"
+          # a tag pushed with GITHUB_TOKEN starts no other workflow, so start the release explicitly
+          gh workflow run android.yml --ref "$next"

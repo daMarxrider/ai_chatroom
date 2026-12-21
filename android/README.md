@@ -47,3 +47,33 @@ cd android
    requires it for background connections). You can collapse it.
 
 Brave or another browser is not involved; WireGuard must be connected when you are away from home.
+
+## Releases
+
+Every merge into `main` is tagged with the next version by `.github/workflows/tag.yml`: a patch
+release by default, `release: minor` or `release: major` on the PR for bigger steps. The Android
+workflow then creates the GitHub release. The APK is signed on the owner's machine, never on
+GitHub, so no key is ever uploaded:
+
+```sh
+scripts/release-apk.sh v1.2.3            # build exactly what the tag holds, sign, attach to the release
+```
+
+It signs with `~/keystores/release.jks` (asks for the password; `SB_KEYSTORE`, `SB_KEY_ALIAS` to
+change) and attaches `switchboard-1.2.3.apk`.
+
+To sign every release automatically, install the watcher once, from a checkout on `main`, in a
+real terminal:
+
+```sh
+scripts/release-apk-watch.sh install     # asks for the keystore password once
+```
+
+This installs a git hook (`reference-transaction`) and a systemd user timer that is off by
+default. When a fetch or pull brings a new `origin/main` or `v*` tag, the hook arms the timer.
+While armed it checks every 5 minutes, runs `release-apk.sh` for each release without
+`switchboard-<version>.apk`, and disarms itself once the commit at `origin/main` is tagged and its
+release has the APK. It also disarms after a failure, or after 6 hours without that release, with
+a desktop notification. The password is checked against the keystore, then stored encrypted with
+`systemd-creds` (`~/.config/switchboard/keystore-pass.cred`, readable only by this user on this
+machine). Logs: `journalctl --user -u switchboard-apk-sign`; `uninstall` removes it all.
