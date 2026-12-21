@@ -6,8 +6,6 @@ kotlin {
     jvmToolchain(21)
 }
 
-// The board's address; override with -Psb.url=https://host:port
-val boardUrl = (findProperty("sb.url") as String?) ?: "https://192.168.1.10:666"
 // -Psb.webdebug=true: allow Chrome DevTools on the WebView (tests only; off for real installs)
 val webDebug = (findProperty("sb.webdebug") as String?) == "true"
 
@@ -21,7 +19,6 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "BOARD_URL", "\"$boardUrl\"")
         buildConfigField("boolean", "WEB_DEBUG", webDebug.toString())
     }
 
@@ -38,6 +35,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core)
+    implementation(libs.material)
     implementation(libs.bouncycastle.prov)
     implementation(libs.bouncycastle.tls)
     testImplementation(libs.junit)

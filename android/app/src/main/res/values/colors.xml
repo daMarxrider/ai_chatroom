@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- theme-color of the web board -->
+    <!-- The web board's tokens (web/style.css). The bay is the shell in both themes. -->
     <color name="board_bg">#22262b</color>
+    <color name="bay_deep">#22262b</color>
+    <color name="bay_line">#3a4149</color>
+    <color name="bay_text">#e7e9ec</color>
+    <color name="bay_muted">#aab1ba</color>
+    <color name="bay_edge">#191c20</color>
+    <color name="bay_placeholder">#8d949d</color>
+    <color name="focus_dark">#8fb8e2</color>
+    <color name="pencil_bright">#e0453b</color>
+    <color name="pencil_text_dark">#ff8a7e</color>
+    <!-- Actions placed on the bay: the bay is dark in both themes, so they keep the dark theme's ink. -->
+    <color name="bay_action">#e4e2da</color>
+    <color name="bay_action_text">#1d2024</color>
+    <!-- Paper and ink flip with the theme, like the web board. -->
+    <color name="paper">#f4f1e6</color>
+    <color name="paper_rule">#d8d2bd</color>
+    <color name="paper_raised">#faf7ee</color>
+    <color name="ink">#1d2024</color>
+    <color name="ink_muted">#5f5b4c</color>
+    <color name="ink_on_button">#f4f1e6</color>
+    <color name="pencil_text">#a8160f</color>
 </resources>

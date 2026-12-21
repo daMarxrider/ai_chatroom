@@ -1128,7 +1128,7 @@ class Handler(BaseHTTPRequestHandler):
         self._set_session("", 0)
 
     def r_health(self, qs):
-        self._send(200, {"ok": True, "time": time.time(), "seq": self.bus.current()})
+        self._send(200, {"ok": True, "app": "switchboard", "time": time.time(), "seq": self.bus.current()})
 
     def r_cli(self, qs):
         self._send(200, CLI_PATH.read_bytes(), "text/x-python; charset=utf-8")

@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import hashlib
 import os
+import ssl
 import subprocess
 import sys
 import time
@@ -47,7 +49,11 @@ def main(argv: list[str] | None = None) -> int:
         "--san", default="IP:192.168.1.10,DNS:board-server",
         help="subjectAltName entries (default: %(default)s)",
     )
+    fpr = tls.add_parser("fingerprint", help="print the SHA-256 fingerprints clients compare before trusting")
+    fpr.add_argument("dir", nargs="?", default=str(ROOT / "data" / "tls"))
     args = ap.parse_args(argv)
+    if args.what == "tls" and args.action == "fingerprint":
+        return tls_fingerprint(Path(args.dir))
     if args.what == "tls":
         return tls_init(Path(args.dir), args.san)
 
@@ -136,6 +142,29 @@ def tls_init(directory: Path, san: str) -> int:
             check=True, capture_output=True, text=True,
         ).stdout.strip()
         print(f"{kind}: {crt}  {fp}")
+    return 0
+
+
+# Which client sees which certificate: OpenSSL picks by the signature algorithms a client offers.
+CERT_USERS = {"rsa": "browsers and the Android app", "ed25519": "sb"}
+
+
+def fingerprint(pem: str) -> str:
+    """SHA-256 over the DER certificate, as AA:BB:..., the form the app shows."""
+    digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper()
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def tls_fingerprint(directory: Path) -> int:
+    found = False
+    for kind in CERTS:
+        crt = directory / f"{kind}.crt"
+        if crt.is_file():
+            found = True
+            print(f"{kind} ({CERT_USERS.get(kind, kind)}):\n  {fingerprint(crt.read_text())}")
+    if not found:
+        print(f"{directory}: no certificates; create them with: python3 -m switchboard.admin tls init {directory}", file=sys.stderr)
+        return 1
     return 0
 
 

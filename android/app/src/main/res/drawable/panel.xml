@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A paper panel on the bay: the web login card's material, ruled edge, small strip radius. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/paper" />
+    <stroke android:width="1dp" android:color="@color/paper_rule" />
+    <corners android:radius="3dp" />
+</shape>

@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
@@ -23,18 +22,29 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
+import java.net.URI
 import org.json.JSONArray
 
 /** The web board in a WebView, plus the setup the background service needs. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var prefs: Prefs
+    private lateinit var board: URI
+    private lateinit var origin: String
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        board = prefs.board ?: run {
+            // First start: the app knows no board yet.
+            startActivity(Intent(this, SetupActivity::class.java))
+            finish()
+            return
+        }
+        origin = Board.origin(board)
+        reloadOnResume = false
         Notifications.createChannels(this)
 
         if (BuildConfig.WEB_DEBUG) WebView.setWebContentsDebuggingEnabled(true)
@@ -43,11 +53,7 @@ class MainActivity : Activity() {
         // keyboard. A WebView ignores its own padding, so the frame around it is padded.
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
-        frame.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            WindowInsets.CONSUMED
-        }
+        frame.padForSystemBars()
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -97,6 +103,10 @@ class MainActivity : Activity() {
         super.onResume()
         visible = true
         web.onResume()
+        if (reloadOnResume) { // logged out in settings
+            reloadOnResume = false
+            web.loadUrl(urlFor(null))
+        }
     }
 
     override fun onPause() {
@@ -128,7 +138,7 @@ class MainActivity : Activity() {
 
     private fun urlFor(intent: Intent?): String {
         val id = intent?.getLongExtra(EXTRA_MESSAGE_ID, 0) ?: 0
-        return if (id > 0) "${Board.origin}/#/m/$id" else "${Board.origin}/"
+        return if (id > 0) "$origin/#/m/$id" else "$origin/"
     }
 
     /** Notifications first, then the battery exemption that keeps the connection alive in Doze. */
@@ -155,12 +165,17 @@ class MainActivity : Activity() {
 
     private inner class BoardClient : WebViewClient() {
         private fun isBoard(uri: Uri?): Boolean =
-            uri != null && uri.scheme == Board.url.scheme && uri.host == Board.url.host && uri.port == Board.url.port
+            uri != null && uri.scheme == "https" && uri.host.equals(board.host, ignoreCase = true) &&
+                (if (uri.port == -1) 443 else uri.port) == Board.port(board)
 
-        /** Accept the board's self-signed certificate only if it is exactly the pinned one. */
+        /**
+         * Certificates Android trusts never get here. A self-signed one is accepted only when it is
+         * the one the owner confirmed in setup.
+         */
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
             val cert = error.certificate.x509Certificate
-            if (isBoard(Uri.parse(error.url)) && cert != null && BoardTls.matchesPin(cert, Board.pins(this@MainActivity))) {
+            val pinned = prefs.pinned
+            if (isBoard(Uri.parse(error.url)) && cert != null && pinned != null && BoardTls.fingerprint(cert) == pinned) {
                 handler.proceed()
             } else {
                 handler.cancel()
@@ -195,7 +210,7 @@ class MainActivity : Activity() {
     private fun saveSession() {
         val manager = CookieManager.getInstance()
         manager.flush()
-        val session = Board.sessionCookie(manager.getCookie(Board.origin))
+        val session = Board.sessionCookie(manager.getCookie(origin))
         if (session != null && session != prefs.cookie) prefs.cookie = session
     }
 
@@ -206,5 +221,8 @@ class MainActivity : Activity() {
 
         /** While the board is on screen the web UI shows new messages itself. */
         @Volatile var visible = false
+
+        /** Set by settings and setup: load the board afresh the next time it is shown. */
+        @Volatile var reloadOnResume = false
     }
 }

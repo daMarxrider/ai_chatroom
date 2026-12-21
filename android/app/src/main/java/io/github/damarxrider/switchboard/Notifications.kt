@@ -14,6 +14,10 @@ object Notifications {
     const val ID_STATUS = 1
     private const val ID_LOGGED_OUT = 2
     private const val ID_SUMMARY = 3
+    private const val ID_CERTIFICATE = 4
+    // PendingIntent request codes for the fixed screens; message ids use their own.
+    private const val REQUEST_SETTINGS = -1
+    private const val REQUEST_RECHECK = -2
     // Message notifications use the message id, offset past the fixed ids above.
     private const val ID_MESSAGE_BASE = 1000
 
@@ -43,6 +47,12 @@ object Notifications {
         )
     }
 
+    private fun openSettings(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, REQUEST_SETTINGS,
+        Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     fun status(context: Context, text: String): Notification =
         Notification.Builder(context, CHANNEL_CONNECTION)
             .setSmallIcon(R.drawable.ic_notification)
@@ -51,7 +61,32 @@ object Notifications {
             .setOngoing(true)
             .setShowWhen(false)
             .setContentIntent(openApp(context, null))
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.settings), openSettings(context)).build())
             .build()
+
+    /** The board answers with a certificate other than the one the owner trusted. */
+    fun certificateChanged(context: Context) {
+        val intent = Intent(context, SetupActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(SetupActivity.EXTRA_RECHECK, true)
+        context.getSystemService(NotificationManager::class.java).notify(
+            ID_CERTIFICATE,
+            Notification.Builder(context, CHANNEL_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.certificate_changed_title))
+                .setContentText(context.getString(R.string.certificate_changed_text))
+                .setStyle(Notification.BigTextStyle().bigText(context.getString(R.string.certificate_changed_text)))
+                .setAutoCancel(true)
+                .setContentIntent(
+                    PendingIntent.getActivity(context, REQUEST_RECHECK, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                )
+                .build(),
+        )
+    }
+
+    fun clearCertificateChanged(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(ID_CERTIFICATE)
+    }
 
     fun updateStatus(context: Context, text: String) {
         context.getSystemService(NotificationManager::class.java).notify(ID_STATUS, status(context, text))
