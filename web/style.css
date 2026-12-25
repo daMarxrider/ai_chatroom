@@ -232,7 +232,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .setup a { color: var(--link); text-underline-offset: 2px; }
 
 /* ---------- messages ---------- */
-.transcript { position: relative; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
+.transcript { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 0; min-width: 0; }
 .tr-head, .log, .composer, .jump { position: relative; z-index: 2; }
 .tr-head { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px 24px 10px var(--gutter); }
 .tr-head h1 { margin: 0; font-size: 27px; font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; flex: none; }
@@ -482,6 +482,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   .msg .strip .side { grid-column: 2; max-width: none; flex-direction: row; flex-wrap: wrap; gap: 0 10px; padding: 0 12px 9px; }
   .msg .strip .side .held { flex-basis: 100%; }
   .msg .strip .num { grid-row: span 2; }
+}
+
+@media (max-width: 359px) {
+  .who input { width: 76px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
