@@ -150,3 +150,6 @@ echo "Key exchange check passed: plain X25519 is refused."
 echo
 echo "Certificate fingerprints (check these when a browser or the Android app asks):"
 as_user "$PY" -m switchboard.admin tls fingerprint data/tls
+echo
+echo "To set up a machine with agents, run this on it:"
+echo "  ssh $SB_USER@$(uname -n) $REPO/connect \"\$(uname -n)\" | sh"

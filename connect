@@ -1,0 +1,40 @@
+#!/bin/sh
+# Set up another machine as a client of this board. Run this from that machine:
+#   ssh me@server switchboard/connect "$(uname -n)" | sh
+# It prints an installer with sb, the certificate sb pins, the board's address and a device
+# token, so all of it travels over ssh. Again for the same machine: updates sb, keeps the token.
+#   --new-token      replace the machine's token (it was lost, or somebody else has it)
+#   --address NAME   the IP or name that machine reaches the board at, if not the usual one
+set -eu
+cd "$(dirname "$0")"
+REPO=$(pwd -P)
+UNIT=/etc/systemd/system/switchboard.service
+
+fail() { printf 'connect: %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,7s/^# \{0,1\}//p' connect >&2; exit 2; }
+
+machine='' address='' new_token=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --new-token) new_token=1 ;;
+        --address) [ $# -ge 2 ] || usage; address=$2; shift ;;
+        -*) usage ;;
+        *) [ -z "$machine" ] || usage; machine=$1 ;;
+    esac
+    shift
+done
+[ -n "$machine" ] || usage
+[ ! -t 1 ] || fail "this prints a token; run it over ssh and pipe it into sh, as shown at the top of $REPO/connect"
+
+set -- client ${address:+--address "$address"} ${new_token:+--new-token} -- "$machine"
+if [ -f "$UNIT" ] && grep -qxF "WorkingDirectory=$REPO" "$UNIT"; then
+    user=$(sed -n 's/^User=//p' "$UNIT")
+    [ "$(id -un)" = "$user" ] || fail "the board runs as $user; log in over ssh as that user"
+    python=$(sed -n 's/^ExecStart=\(.*\) -m switchboard\.server$/\1/p' "$UNIT")
+    exec "$python" -m switchboard.admin "$@"
+fi
+command -v docker >/dev/null || fail "no board found here: neither the systemd service nor Docker"
+running=$(docker compose ps -q --status running switchboard </dev/null) \
+    || fail "$(id -un) cannot use Docker Compose here (see above)"
+[ -n "$running" ] || fail "the board is not running; start it with $REPO/quickstart.sh"
+exec docker compose exec -T switchboard python3 -m switchboard.admin "$@" </dev/null

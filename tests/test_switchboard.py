@@ -1187,6 +1187,109 @@ class ImportCertTest(OwnCertCase):
         return int(proc.stdout.readline())
 
 
+class ClientInstallerTest(OwnCertCase):
+    """`switchboard.admin client`, which ./connect runs, and the script it prints."""
+
+    def setUp(self):
+        super().setUp()
+        db = str(Path(self.tmp.name) / "t.db")
+        self.httpd = make_server("127.0.0.1", 0, db, server.tls_context(str(self.certs)), True)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.store = self.httpd.RequestHandlerClass.store
+        self.store.set_password("correct horse")
+        env = {"SB_DB": db, "SB_TLS_DIR": str(self.certs), "SB_SAN": ""}
+        for patch in (unittest.mock.patch.dict(os.environ, env),
+                      unittest.mock.patch.object(admin, "PORT", self.httpd.server_address[1])):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.home = Path(self.tmp.name) / "it's home"
+        self.home.mkdir()
+        self.config = self.home / ".config" / "switchboard"
+
+    def connect(self, *argv):
+        # 127.0.0.1 is all the test certificate names; without --address it is no use to others
+        code, script, err = self.admin("client", "--address", "127.0.0.1", *argv)
+        self.assertEqual(code, 0, err)
+        return script
+
+    def install(self, script, **env):
+        return subprocess.run(["sh"], input=script, capture_output=True, text=True, timeout=60,
+                              cwd=self.home, env={"PATH": os.environ["PATH"], "HOME": str(self.home), **env})
+
+    def test_install_then_update_keeps_the_token(self):
+        done = self.install(self.connect("desk.lan"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("logged in as token:desk", done.stdout)
+        self.assertIn("not on your PATH", done.stderr)
+        token = (self.config / "token").read_text()
+        self.assertEqual((self.config / "token").stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(token.strip(), done.stdout + done.stderr)
+
+        (self.config / "server.pem").write_text("outdated")
+        again = self.connect("desk")
+        self.assertNotIn("sbt_", again)
+        done = self.install(again, PATH=f"{self.home}/.local/bin:{os.environ['PATH']}")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("PATH", done.stderr)
+        self.assertEqual((self.config / "token").read_text(), token)
+        # the wrapper acts as the name the token is for, whatever this machine is called
+        posted = subprocess.run([str(self.home / ".local/bin/sb"), "post", "hello"], cwd=self.home,
+                                env={"PATH": os.environ["PATH"], "HOME": str(self.home)},
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(posted.returncode, 0, posted.stderr)
+
+    def test_a_lost_token_is_explained_and_can_be_replaced(self):
+        self.store.add_token("desk", ["desk:*", "ci-*"])
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("connect --new-token desk | sh", done.stderr)
+        done = self.install(self.connect("--new-token", "desk"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([t["agents"] for t in self.store.tokens()], [["desk:*", "ci-*"]])
+
+    def test_a_token_the_board_no_longer_accepts_is_explained(self):
+        self.install(self.connect("desk"))
+        self.store.revoke_token("desk")
+        self.store.add_token("desk")
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--new-token desk", done.stderr)
+
+    def test_a_truncated_script_does_nothing(self):
+        script = self.connect("desk")
+        body = script.rstrip("\n")
+        cuts = [len(body) * i // 12 for i in range(1, 12)] + [len(body) - len("switchboard_setup"), len(body) - 3]
+        for cut in cuts:
+            self.install(script[:cut])
+            self.assertEqual(list(self.home.iterdir()), [], f"cut at {cut} of {len(script)}")
+
+    def test_another_program_called_sb_is_left_alone(self):
+        other = self.home / ".local" / "bin" / "sb"
+        other.parent.mkdir(parents=True)
+        other.write_text("#!/bin/sh\necho something else\n")
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("some other program", done.stderr)
+        self.assertIn("something else", other.read_text())
+
+    def test_bad_machine_names_and_addresses_create_no_token(self):
+        for argv in (["a b"], ["x;reboot"], ["$(id)"], [""], ["desk:x"], ["--address", "10.0.0.9", "desk"], ["desk"]):
+            with self.subTest(argv):  # the last one: a certificate for 127.0.0.1 only and no address given
+                self.assertEqual(self.admin("client", *argv)[0], 1)
+        self.assertEqual(self.store.tokens(), [])
+
+    def test_address_is_the_saved_one_if_the_pinned_cert_covers_it(self):
+        pem = self.make("names", ["ed25519"], san="DNS:localhost,IP:10.0.0.5,DNS:board.lan")[0]
+        for san, given, expected in (
+            ("", None, "10.0.0.5"), ("DNS:board.lan", None, "board.lan"),
+            ("DNS:board.example.com", None, "10.0.0.5"), ("", "board.lan", "board.lan"),
+        ):
+            with unittest.mock.patch.dict(os.environ, {"SB_SAN": san}):
+                self.assertEqual(admin.client_address(pem, given), expected)
+
+
 class BoardUrlTest(unittest.TestCase):
     """sb has no built-in board address: --url, $SB_URL, then the url file from setup."""
 

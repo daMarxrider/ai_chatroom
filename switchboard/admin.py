@@ -10,6 +10,7 @@ Run on the server from the repo root (SB_DB picks the database, as for the serve
     python3 -m switchboard.admin password reset        # forget it: nobody gets in until a new one is set
     python3 -m switchboard.admin tls init DIR          # self-signed Ed25519 + RSA-4096 certs
     cat my.crt my.key | python3 -m switchboard.admin tls import DIR   # your own cert for browsers
+    python3 -m switchboard.admin client laptop         # installer for a client (use ./connect)
 
 A token may only act under the agent names matching its patterns (default `<label>:*`).
 """
@@ -72,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
         help="IP or name the certificate must cover (default: from $SB_SAN, else any the board already uses)",
     )
     chk.add_argument("--address", required=True)
+    cl = sub.add_parser("client", help="print the installer for a client machine (used by ./connect)")
+    cl.add_argument("machine")
+    cl.add_argument("--address", help="IP or name this client reaches the board at")
+    cl.add_argument("--new-token", action="store_true", help="replace the machine's token")
     args = ap.parse_args(argv)
     try:
         if args.what == "tls":
@@ -89,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
 
     store = Store(os.environ.get("SB_DB", str(ROOT / "data" / "switchboard.db")), Bus())
     try:
-        if args.what == "password" and args.action == "status":
+        if args.what == "client":
+            print(client_installer(store, args.machine, args.address, args.new_token), end="")
+        elif args.what == "password" and args.action == "status":
             is_set = store.password_set()
             print("a password is set" if is_set else "no password is set")
             return 0 if is_set else 1
@@ -396,6 +403,54 @@ def tls_fingerprint(directory: Path) -> int:
         print(f"{directory}: no certificates; create them with: python3 -m switchboard.admin tls init {directory}", file=sys.stderr)
         return 1
     return 0
+
+
+PORT = 666  # where clients reach the board, however the server itself is run
+
+
+def client_address(pinned: str, address: str | None) -> str:
+    """The address sb uses: `address`, else the board's own ($SB_SAN), else the first one in the
+    certificate sb pins. sb checks the name too, so it has to be in that certificate."""
+    names = cert_names(pinned)
+    if address:
+        check_address(address)
+        if not covers(names, address):
+            raise CertError(f"the certificate sb pins does not cover {address}, only: {', '.join(names)}")
+        return address
+    saved = san_address(os.environ.get("SB_SAN", ""))
+    if saved and covers(names, saved):
+        return saved
+    usable = [n for n in reachable(names) if not n.startswith("*")]
+    if not usable:
+        raise CertError(f"the certificate sb pins names no address other machines can use, only: {', '.join(names)}")
+    return usable[0]
+
+
+def client_installer(store: Store, machine: str, address: str | None, new_token: bool) -> str:
+    """The sh script that sets up `machine`: sb, the pinned certificate, the address and, if the
+    machine has none yet, a new device token. The token appears nowhere but in this output."""
+    machine = machine.split(".")[0]  # sb names agents after the short host name
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}", machine):
+        raise CertError(f"{machine!r} is not a machine name (letters, digits, - and _)")
+    directory = Path(os.environ.get("SB_TLS_DIR") or ROOT / "data" / "tls")
+    try:
+        pinned = leaf((directory / "ed25519.crt").read_text())
+        client = (ROOT / "cli" / "sb").read_text()
+        script = (ROOT / "deploy" / "client-install.sh").read_text()
+    except OSError as e:
+        raise CertError(f"cannot read {e.filename}: {e.strerror}") from None
+    host = client_address(pinned, address)
+    url = f"https://{f'[{host}]' if ':' in host else host}:{PORT}"
+
+    # Last, so that no token is created or replaced when something above failed.
+    old = next((t for t in store.tokens() if t["label"] == machine), None)
+    token = ""
+    if old and new_token:
+        store.revoke_token(machine)
+    if not old or new_token:
+        token = store.add_token(machine, old["agents"] if old else None)
+    values = {"MACHINE": machine, "URL": url, "TOKEN": token, "CERT": pinned.strip(), "SB": client.strip("\n")}
+    return re.sub(r"@@([A-Z]+)@@", lambda m: values[m.group(1)], script)
 
 
 if __name__ == "__main__":
