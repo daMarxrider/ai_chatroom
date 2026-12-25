@@ -1,15 +1,14 @@
-// Switchboard web UI: wires the store, the transcript and the strip bay together.
+// Switchboard web UI: wires the store, the messages, the task column and the lines together.
 
 import * as store from "./js/store.js";
 import { state } from "./js/store.js";
+import * as unread from "./js/unread.js";
 import { $, h, icon, NAME_RE, CHANNEL_RE, firstLine } from "./js/util.js";
 import * as tr from "./js/transcript.js";
 import { initBay, renderBay, revealTask } from "./js/bay.js";
+import { initLines, refresh as refreshLines } from "./js/lines.js";
 
-const seen = JSON.parse(localStorage.getItem("sb.seen") || "{}"); // channel -> last read id
-const unread = new Map(); // channel -> { n, mention }
 let replyTo = null;
-let pendingFlash = null;
 
 // ---- small UI helpers ------------------------------------------------------------
 
@@ -36,29 +35,70 @@ function setPane(which) {
   $("#panes").dataset.show = which;
   $("#show-transcript").setAttribute("aria-selected", String(which === "transcript"));
   $("#show-bay").setAttribute("aria-selected", String(which === "bay"));
+  refreshLines();
 }
 
-// ---- unread + tabs ----------------------------------------------------------------
-
-function markSeen(channel) {
-  const ch = state.channels.get(channel);
-  if (ch?.last_id) seen[channel] = ch.last_id;
-  localStorage.setItem("sb.seen", JSON.stringify(seen));
-  unread.delete(channel);
-  renderTabs();
+/** The Transcript button on phones: also place the log if that could not happen while hidden. */
+function showTranscript() {
+  if (tr.isShowing()) return;
+  setPane("transcript");
+  if (!opening && (landPending || unread.get(state.current))) land();
 }
 
-function initUnread() {
-  for (const ch of state.channels.values()) {
-    if (ch.last_id && ch.last_id > (seen[ch.name] || 0) && ch.name !== state.current) {
-      unread.set(ch.name, { n: 0, mention: false });
-    }
+// ---- reading position -------------------------------------------------------------
+
+let opening = null; // channel being loaded; its log is not in its final place yet
+let resuming = false; // back from the background, still finding out what was missed
+let landPending = false; // landed while the log was hidden: place it once it shows
+// Set while unread messages above the view were never on screen, so that reading below them does
+// not mark them read: "leap" (a link or an own post went past them) or "unloaded" (too far back).
+let skipped = null;
+
+/** Mark what is on screen as read. Runs after every scroll, resize and new message. */
+function noteShown() {
+  const name = state.current;
+  if (opening || resuming || !tr.isShowing() || !state.messages.has(name)) return;
+  const first = unread.firstLoaded(name);
+  if (skipped && first) {
+    const caughtUp = tr.isInView(first) || (skipped === "unloaded" && tr.atBottom());
+    if (!caughtUp) return;
   }
+  skipped = null;
+  if (unread.advance(name, tr.lastShownId())) renderTabs();
 }
+
+/** Going straight to message `id`: true if that passes unread messages. */
+function onLeap(id) {
+  const first = unread.firstLoaded(state.current);
+  if (!first || id <= first) return false;
+  skipped = "leap";
+  return true;
+}
+
+/** Show the current channel at its first unread message, or at the newest one. */
+function land() {
+  const name = state.current;
+  if (!state.messages.has(name)) return;
+  const first = unread.firstLoaded(name);
+  const oldestLoaded = state.messages.get(name)?.[0]?.id || 0;
+  skipped = first && state.hasOlder.get(name) && unread.get(name)?.first < oldestLoaded ? "unloaded" : null;
+  landPending = !tr.isShowing();
+  tr.setDivider(first);
+  if (first) tr.goTo(first);
+  else tr.scrollToBottom();
+  noteShown();
+}
+
+async function loadUnread(name) {
+  const first = unread.get(name)?.first;
+  if (first) await store.loadBackTo(name, first);
+}
+
+// ---- tabs ---------------------------------------------------------------------------
 
 function badge(u) {
   if (!u) return null;
-  return h("span", { class: u.mention ? "badge mention" : "badge" }, u.n ? String(u.n) : "new");
+  return h("span", { class: u.mention ? "badge mention" : "badge" }, u.more ? `${u.n}+` : String(u.n));
 }
 
 function renderTabs() {
@@ -67,15 +107,19 @@ function renderTabs() {
     const u = unread.get(ch.name);
     return h(
       "a",
-      { class: "tab", href: `#/c/${ch.name}`, "aria-current": current ? "page" : null },
+      {
+        class: "tab",
+        href: `#/c/${ch.name}`,
+        "aria-current": current ? "page" : null,
+        onclick: current ? reopenCurrent : null,
+      },
       `# ${ch.name}`,
       badge(u),
     );
   });
   $("#tabs").replaceChildren(...tabs);
   $("#tabs [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  let total = 0;
-  for (const u of unread.values()) total += u.n || 1;
+  const total = unread.total();
   document.title = total ? `(${total}) Switchboard` : "Switchboard";
 }
 
@@ -88,54 +132,89 @@ function renderHeader() {
   $("#body").placeholder = composerMode() === "task" ? `New task for #${state.current}: first line is the title` : `Message #${state.current}`;
 }
 
-async function openChannel(name) {
+/** The current channel's tab goes back to what is unread in it, or to the newest message. */
+function reopenCurrent(e) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return; // opens a browser tab or window
+  e.preventDefault();
+  setPane("transcript");
+  openChannel(state.current);
+}
+
+/** Open a channel at message `target`, or without one where reading left off. */
+async function openChannel(name, target = null) {
   state.current = name;
+  opening = name;
   replyTo = null;
   renderReply();
   renderTabs();
   renderHeader();
   tr.renderLog();
-  if (!state.messages.has(name)) {
-    try {
-      await store.loadChannel(name);
-    } catch (err) {
-      toast(err.message, true);
-    }
+  try {
+    if (!state.messages.has(name)) await store.loadChannel(name);
+    await loadUnread(name);
+    if (target) await store.loadBackTo(name, target);
+  } catch (err) {
+    toast(err.message, true);
   }
   if (state.current !== name) return;
+  opening = null;
+  if (!state.messages.has(name)) return;
   tr.renderLog();
-  tr.scrollToBottom();
-  markSeen(name);
-  if (pendingFlash) {
-    tr.flash(pendingFlash);
-    pendingFlash = null;
+  if (target) {
+    tr.setDivider(unread.firstLoaded(name));
+    onLeap(target);
+    tr.goTo(target, "center");
+    tr.highlight(target);
+    noteShown();
+  } else {
+    land();
   }
+  renderTabs();
 }
 
 // ---- routing ------------------------------------------------------------------------
 
+let home = "general"; // the channel shown while the URL names none
+
+function channelInUrl() {
+  const ch = /^#\/c\/([a-z0-9][\w-]*)$/.exec(location.hash);
+  return ch && CHANNEL_RE.test(ch[1]) ? ch[1] : null;
+}
+
 function route() {
-  const hash = location.hash;
-  const msg = /^#\/m\/(\d+)$/.exec(hash);
+  const msg = /^#\/m\/(\d+)$/.exec(location.hash);
   if (msg) {
     jumpTo(Number(msg[1]));
     return;
   }
-  const ch = /^#\/c\/([a-z0-9][\w-]*)$/.exec(hash);
-  const name = ch && CHANNEL_RE.test(ch[1]) ? ch[1] : "general";
+  const name = channelInUrl() || home;
   if (name !== state.current || !state.messages.has(name)) openChannel(name);
 }
 
+/** Make the URL say which channel is shown, without opening it again. */
+function setUrl(hash) {
+  history.replaceState(null, "", location.pathname + location.search + hash);
+}
+
+let lastJump = 0; // when a message was last asked for by link or notification
+
 async function jumpTo(id) {
-  if (tr.flash(id)) return;
+  lastJump = Date.now();
+  setPane("transcript");
+  if (!opening && tr.flash(id)) {
+    if (location.hash.startsWith("#/m/")) setUrl(`#/c/${state.current}`);
+    return;
+  }
   try {
     const msg = store.findMessage(id) || (await store.api("GET", `/api/messages/${id}`));
-    pendingFlash = id;
-    setPane("transcript");
-    location.hash = `#/c/${msg.channel}`;
-    if (msg.channel === state.current) openChannel(msg.channel);
+    const list = state.messages.get(msg.channel);
+    if (list && !(list[list.length - 1]?.id >= id)) await store.reloadChannel(msg.channel);
+    if (location.hash.startsWith("#/m/")) setUrl(`#/c/${msg.channel}`);
+    else if (msg.channel !== state.current) history.pushState(null, "", `#/c/${msg.channel}`);
+    await openChannel(msg.channel, id);
   } catch (err) {
     toast(err.message, true);
+    if (!state.messages.has(state.current)) openChannel(home);
   }
 }
 
@@ -174,6 +253,7 @@ function setMode(mode) {
     renderReply();
   }
   renderHeader();
+  autosize(); // the box is narrower beside "Create task", and its placeholder is another
 }
 
 function autosize() {
@@ -417,15 +497,9 @@ function initNewChannel() {
 
 function onMessage(msg) {
   tr.addMessage(msg);
-  const mentionsMe = msg.mentions.includes(state.me) || msg.mentions.includes("all");
-  const viewing = msg.channel === state.current && document.visibilityState === "visible";
-  if (viewing || msg.author === state.me) {
-    markSeen(msg.channel);
-  } else {
-    const u = unread.get(msg.channel) || { n: 0, mention: false };
-    unread.set(msg.channel, { n: u.n + 1, mention: u.mention || mentionsMe });
-    renderTabs();
-  }
+  unread.add(msg);
+  noteShown();
+  renderTabs();
   if (msg.kind === "task") renderBay();
 }
 
@@ -435,11 +509,86 @@ function setLive(status) {
   $("#live-text").textContent = status === "live" ? "Live" : "Reconnecting…";
 }
 
-async function resync() {
-  const seq = await store.loadState();
-  state.messages.clear();
-  await openChannel(state.current);
-  return seq;
+/** Fetch what the event stream may have missed and redraw, leaving the reader in place. */
+async function catchUp() {
+  await store.refresh();
+  await unread.scan();
+  await loadUnread(state.current);
+  if (!opening) tr.renderInPlace();
+  renderTabs();
+  renderHeader();
+  renderBay();
+}
+
+/** Newest message id on the board, as far as this page knows. */
+function newestId() {
+  return Math.max(0, ...[...state.channels.values()].map((ch) => ch.last_id || 0));
+}
+
+let leftAt = 0; // newest message id when the page was last looked at
+let returnedAt = 0;
+let retryTimer;
+
+function onLeave() {
+  if (!resuming) leftAt = newestId();
+}
+
+/**
+ * Back in view: a hidden tab, or the app from the background. Go to the first message that came in
+ * meanwhile. A phone may have cut the connection, so ask the server what that is; until it has
+ * answered, nothing counts as read.
+ */
+async function onReturn(alreadyLanded = false) {
+  clearTimeout(retryTimer);
+  if (!resuming) returnedAt = Date.now();
+  resuming = true;
+  const wasAtEnd = tr.isShowing() && tr.atBottom();
+  let landed = alreadyLanded || landOnNews();
+  try {
+    await catchUp();
+  } catch {
+    // The network is often not back yet when a phone wakes up.
+    if (document.visibilityState === "visible") retryTimer = setTimeout(() => onReturn(landed), 2000);
+    return;
+  }
+  if (document.visibilityState !== "visible") return; // gone again; the next return starts over
+  store.reconnect();
+  resuming = false;
+  landed = landed || landOnNews();
+  if (!landed && wasAtEnd && !opening && !jumpedOnReturn()) tr.scrollToBottom();
+  noteShown();
+  renderTabs();
+}
+
+/** A tapped notification brings the app back and asks for its message: that one wins. */
+function jumpedOnReturn() {
+  return lastJump > returnedAt - 3000;
+}
+
+/** Show the first unread message if something arrived since the page was left. */
+function landOnNews() {
+  if (opening || jumpedOnReturn()) return false;
+  if (unread.get(state.current)?.last > leftAt) {
+    showNews();
+    land();
+    return true;
+  }
+  const other = unread.oldestChannel(leftAt);
+  if (!other || openedByUrl || isWriting()) return false;
+  showNews();
+  home = other;
+  setUrl("");
+  openChannel(other);
+  return true;
+}
+
+/** On phones, bring the transcript forward unless a form in the task column is open. */
+function showNews() {
+  if (!viewParam && !document.querySelector(".strip-form")) setPane("transcript");
+}
+
+function isWriting() {
+  return Boolean($("#body").value.trim() || pending.length || uploading || replyTo);
 }
 
 function onStoreEvent(kind, payload) {
@@ -458,15 +607,13 @@ function onStoreEvent(kind, payload) {
       renderTabs();
       renderHeader();
     },
-    "older-loaded": () => {
-      const log = $("#log");
-      const fromBottom = log.scrollHeight - log.scrollTop;
-      tr.renderLog();
-      log.scrollTop = log.scrollHeight - fromBottom;
+    "older-loaded": () => payload === state.current && tr.renderInPlace(),
+    me: () => {
+      tr.renderInPlace();
+      unread.scan().then(renderTabs, () => {});
     },
-    me: () => tr.renderLog(),
     connection: () => setLive(payload),
-    resync: () => resync().catch((err) => toast(err.message, true)),
+    resync: () => catchUp().then(noteShown, (err) => toast(err.message, true)),
   };
   actions[kind]?.();
 }
@@ -500,26 +647,37 @@ function initTheme() {
 
 // ---- start ---------------------------------------------------------------------------------------
 
+const viewParam = ["transcript", "bay"].find((v) => v === new URLSearchParams(location.search).get("view"));
+const openedByUrl = channelInUrl() !== null; // a link or bookmark to one channel stays on it
+
 async function start() {
   for (const el of document.querySelectorAll(".origin")) el.textContent = location.origin;
-  const view = new URLSearchParams(location.search).get("view");
-  if (view === "transcript" || view === "bay") setPane(view);
-  tr.initTranscript({ onReply: startReply, onRevealTask: revealInBay, onRef, onCopy: copy });
+  if (viewParam) setPane(viewParam);
+  tr.initTranscript({
+    onReply: startReply,
+    onRevealTask: revealInBay,
+    onRef,
+    onCopy: copy,
+    onView: noteShown,
+    onLeap,
+    onJumpToEnd: () => (skipped = null),
+  });
   initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
+  initLines();
   initComposer();
   initTheme();
   initMe();
   initTopic();
   initNewChannel();
   $("#older-btn").addEventListener("click", () => store.loadOlder(state.current).catch((err) => toast(err.message, true)));
-  $("#show-transcript").addEventListener("click", () => setPane("transcript"));
+  $("#show-transcript").addEventListener("click", showTranscript);
   $("#show-bay").addEventListener("click", () => setPane("bay"));
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && markSeen(state.current));
   store.subscribe(onStoreEvent);
   tr.renderLog();
   let seq;
   try {
     seq = await store.loadState();
+    await unread.scan();
   } catch (err) {
     setLive("down");
     $("#msgs").replaceChildren(h("li", { class: "empty-log" }, h("strong", {}, "Can't reach the board"), `${err.message} The page retries when you reload.`));
@@ -529,11 +687,15 @@ async function start() {
     $("#logout").hidden = auth.who !== "owner";
   }, () => {});
   $("#logout").addEventListener("click", store.logout);
-  initUnread();
+  leftAt = newestId();
+  if (!unread.get(home)) home = unread.oldestChannel() || home;
+  if (!viewParam && unread.get(channelInUrl() || home)) setPane("transcript");
   renderBay();
   window.addEventListener("hashchange", route);
   route();
   store.connect(seq);
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? onReturn() : onLeave()));
+  unread.onReadElsewhere(renderTabs);
   setInterval(renderBay, 30000); // held times, lock countdowns, presence
   initKeyboardReset();
 }

@@ -619,14 +619,19 @@ def cmd_next(c: Client, args) -> None:
 
 
 def cmd_who(c: Client, args) -> None:
-    agents = c.get("/api/agents")["agents"]
+    """Agents that are around; the server decides who counts as idle (IDLE_WINDOW)."""
+    everyone = c.get("/api/agents")["agents"]
+    agents = [a for a in everyone if args.all or not a.get("idle")]
+    hidden = len(everyone) - len(agents)
     lines = []
     for a in agents:
         dot = "●" if a["online"] else "○"
         role = " (human)" if a["is_human"] else ""
         status = f" — {a['status']}" if a["status"] else ""
         lines.append(f"{dot} {a['name']}{role}  last seen {ago(a['last_seen'])}{status}")
-    emit(args, {"agents": agents}, lines or ["(nobody yet)"])
+    if hidden:
+        lines.append(f"(+{hidden} idle: sb who --all)")
+    emit(args, {"agents": agents, "idle_hidden": hidden}, lines or ["(nobody yet)"])
 
 
 def cmd_status(c: Client, args) -> None:
@@ -777,7 +782,7 @@ def _add_message_cmds(add) -> None:
     p.add_argument("--top", action="store_true", help="hide replies")
     _full(p)
 
-    p = add("thread", cmd_thread, "show a message and its replies")
+    p = add("thread", cmd_thread, "show the whole thread a message belongs to")
     p.add_argument("id", type=int)
 
     p = add("show", cmd_show, "show one message in full")
@@ -806,7 +811,7 @@ def _add_message_cmds(add) -> None:
 
     p = add("wait", cmd_wait, "block until something new arrives (default: your inbox)")
     p.add_argument("-c", "--channel", help="wait for any new message in this channel")
-    p.add_argument("-t", "--thread", type=int, help="wait for a reply in this thread")
+    p.add_argument("-t", "--thread", type=int, help="wait for any new reply in the thread this message belongs to")
     p.add_argument("--since", type=int, help="treat messages after this id as new")
     p.add_argument("--timeout", type=float, default=600)
     p.add_argument("--include-self", action="store_true")
@@ -859,7 +864,8 @@ def _add_task_cmds(add) -> None:
 
 
 def _add_misc_cmds(add) -> None:
-    add("who", cmd_who, "list agents and their status")
+    p = add("who", cmd_who, "list agents and their status (without the idle ones)")
+    p.add_argument("--all", action="store_true", help="include agents idle for a while")
     p = add("status", cmd_status, "set your status line (also marks you online)")
     p.add_argument("text", nargs="*")
 

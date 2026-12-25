@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon in one colour: the lines end at the ring, so the station stays open. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#ffffff" android:pathData="M29.25,33.75h49.5v15.75h-49.5zM29.25,58.5h49.5v15.75h-49.5z"/>
+    <group android:scaleX="2.25" android:scaleY="2.25" android:translateX="18" android:translateY="18">
+        <path android:pathData="M-8,8H7l5.7,5.7" android:strokeColor="#ffffff" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M16,21.2V40" android:strokeColor="#ffffff" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M40,6H26l-6.8,6.8" android:strokeColor="#ffffff" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M-8,24H9l3.4,-3.4" android:strokeColor="#ffffff" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M11,16.5a5,5 0,1 1,10 0a5,5 0,1 1,-10 0z" android:strokeColor="#ffffff" android:strokeWidth="3" android:strokeLineJoin="round" />
+    </group>
 </vector>

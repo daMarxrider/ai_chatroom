@@ -10,7 +10,7 @@ WORKDIR /app
 COPY switchboard/ switchboard/
 COPY cli/ cli/
 COPY web/ web/
-COPY deploy/openssl-pq.cnf deploy/docker-entrypoint.sh deploy/
+COPY deploy/openssl-pq.cnf deploy/docker-entrypoint.sh deploy/client-install.sh deploy/
 COPY AGENTS.md README.md ./
 
 # Everything the board keeps (database, uploads, TLS keys) lives in /data.

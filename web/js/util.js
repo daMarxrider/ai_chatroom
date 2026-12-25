@@ -56,6 +56,8 @@ export function duration(seconds) {
 
 export const now = () => Date.now() / 1000;
 
+export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 export const CHANNEL_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 

@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="paper">#23272c</color>
-    <color name="paper_rule">#3a4047</color>
-    <color name="paper_raised">#1f2327</color>
-    <color name="ink">#e4e2da</color>
-    <color name="ink_muted">#a6a294</color>
-    <color name="ink_on_button">#1d2024</color>
-    <color name="pencil_text">#ff8a7e</color>
+    <color name="shell">#060b26</color>
+    <color name="shell_line">#3d4d8c</color>
+    <color name="shell_well">#0e1848</color>
+    <color name="side">#0e1848</color>
+    <color name="card">#18245a</color>
+    <color name="line">#4a5b9e</color>
+    <color name="rule">#24326f</color>
+    <color name="ink">#ffffff</color>
+    <color name="muted">#abb8e2</color>
+    <color name="link">#9db8ff</color>
+    <color name="on_link">#060b26</color>
+    <color name="hot">#ff5562</color>
+    <color name="on_hot">#1d0408</color>
+    <color name="error_text">#ff8b93</color>
 </resources>

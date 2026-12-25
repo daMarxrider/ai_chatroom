@@ -1,465 +1,1110 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T07:37:28+00:00",
+  "generatedAt": "2026-12-25T21:04:51Z",
   "title": "Design System: Switchboard",
   "extensions": {
     "colorMeta": {
-      "bay": {
+      "shell": {
         "role": "neutral",
-        "displayName": "Bay Grey",
-        "canonical": "#2b3036",
+        "displayName": "Midnight Shell",
+        "canonical": "#0b1a4a",
         "tonalRamp": [
-          "#232629",
-          "#3d4349",
-          "#57606a",
-          "#707c8c",
-          "#919aa5",
-          "#b2b7be",
-          "#d2d5d8",
-          "#f1f2f3"
+          "oklch(15% 0.041 266)",
+          "oklch(26% 0.069 266)",
+          "oklch(38% 0.087 266)",
+          "oklch(49% 0.092 266)",
+          "oklch(61% 0.092 266)",
+          "oklch(72% 0.073 266)",
+          "oklch(84% 0.046 266)",
+          "oklch(95% 0.023 266)"
         ]
       },
-      "bay-deep": {
+      "shell-raised": {
         "role": "neutral",
-        "displayName": "Bay Deep",
-        "canonical": "#22262b",
+        "displayName": "Shell Raised",
+        "canonical": "#1b2d6b",
         "tonalRamp": [
-          "#232629",
-          "#3d434a",
-          "#565f6b",
-          "#6f7c8c",
-          "#909aa5",
-          "#b1b7bf",
-          "#d2d5d9",
-          "#f1f2f3"
+          "oklch(15% 0.050 268)",
+          "oklch(26% 0.083 268)",
+          "oklch(38% 0.105 268)",
+          "oklch(49% 0.111 268)",
+          "oklch(61% 0.111 268)",
+          "oklch(72% 0.088 268)",
+          "oklch(84% 0.055 268)",
+          "oklch(95% 0.028 268)"
         ]
       },
-      "bay-line": {
+      "shell-line": {
         "role": "neutral",
-        "displayName": "Bay Rule",
-        "canonical": "#3a4149",
+        "displayName": "Shell Line",
+        "canonical": "#4559a0",
         "tonalRamp": [
-          "#232629",
-          "#3d4349",
-          "#57606a",
-          "#6f7d8c",
-          "#909aa5",
-          "#b1b8be",
-          "#d2d5d8",
-          "#f1f2f3"
+          "oklch(15% 0.052 270)",
+          "oklch(26% 0.087 270)",
+          "oklch(38% 0.111 270)",
+          "oklch(49% 0.117 270)",
+          "oklch(61% 0.117 270)",
+          "oklch(72% 0.093 270)",
+          "oklch(84% 0.058 270)",
+          "oklch(95% 0.029 270)"
         ]
       },
-      "bay-text": {
+      "shell-text": {
         "role": "neutral",
-        "displayName": "Bay Text",
-        "canonical": "#e7e9ec",
+        "displayName": "Shell Text",
+        "canonical": "#ffffff",
         "tonalRamp": [
-          "#232629",
-          "#3d424a",
-          "#575f6b",
-          "#6f7b8c",
-          "#9099a5",
-          "#b1b7bf",
-          "#d2d4d9",
-          "#f1f2f3"
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
         ]
       },
-      "bay-muted": {
+      "shell-muted": {
         "role": "neutral",
-        "displayName": "Bay Muted",
-        "canonical": "#aab1ba",
+        "displayName": "Shell Muted",
+        "canonical": "#b9c5ee",
         "tonalRamp": [
-          "#242629",
-          "#3e4349",
-          "#585f69",
-          "#717c8b",
-          "#919aa4",
-          "#b2b7be",
-          "#d2d5d8",
-          "#f1f2f3"
+          "oklch(15% 0.027 272)",
+          "oklch(26% 0.044 272)",
+          "oklch(38% 0.056 272)",
+          "oklch(49% 0.059 272)",
+          "oklch(61% 0.059 272)",
+          "oklch(72% 0.047 272)",
+          "oklch(84% 0.030 272)",
+          "oklch(95% 0.015 272)"
         ]
       },
-      "paper": {
+      "shell-focus": {
         "role": "neutral",
-        "displayName": "Strip Paper",
-        "canonical": "#f4f1e6",
+        "displayName": "Shell Focus",
+        "canonical": "#ffc20e",
         "tonalRamp": [
-          "#302c1c",
-          "#584f2f",
-          "#82743f",
-          "#ae994d",
-          "#beaf78",
-          "#cec5a2",
-          "#e0dcca",
-          "#f5f4ef"
+          "oklch(15% 0.077 85)",
+          "oklch(26% 0.129 85)",
+          "oklch(38% 0.163 85)",
+          "oklch(49% 0.172 85)",
+          "oklch(61% 0.172 85)",
+          "oklch(72% 0.137 85)",
+          "oklch(84% 0.086 85)",
+          "oklch(95% 0.043 85)"
         ]
       },
-      "paper-line": {
+      "bg": {
         "role": "neutral",
-        "displayName": "Paper Line",
-        "canonical": "#e2dccb",
+        "displayName": "Ground",
+        "canonical": "#ffffff",
         "tonalRamp": [
-          "#2e2a1f",
-          "#524b34",
-          "#796c48",
-          "#a18f5a",
-          "#b5a781",
-          "#c8c0a8",
-          "#ddd9cd",
-          "#f4f3f0"
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
         ]
       },
-      "paper-rule": {
+      "side": {
         "role": "neutral",
-        "displayName": "Paper Rule",
-        "canonical": "#d8d2bd",
+        "displayName": "Side",
+        "canonical": "#e9eff9",
         "tonalRamp": [
-          "#2d2a20",
-          "#514b36",
-          "#776d4a",
-          "#9e905e",
-          "#b2a884",
-          "#c7c0a9",
-          "#ddd9ce",
-          "#f4f3f0"
+          "oklch(15% 0.007 261)",
+          "oklch(26% 0.011 261)",
+          "oklch(38% 0.014 261)",
+          "oklch(49% 0.015 261)",
+          "oklch(61% 0.015 261)",
+          "oklch(72% 0.012 261)",
+          "oklch(84% 0.007 261)",
+          "oklch(95% 0.004 261)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover",
+        "canonical": "#f2f6fd",
+        "tonalRamp": [
+          "oklch(15% 0.005 262)",
+          "oklch(26% 0.008 262)",
+          "oklch(38% 0.010 262)",
+          "oklch(49% 0.010 262)",
+          "oklch(61% 0.010 262)",
+          "oklch(72% 0.008 262)",
+          "oklch(84% 0.005 262)",
+          "oklch(95% 0.003 262)"
+        ]
+      },
+      "code": {
+        "role": "neutral",
+        "displayName": "Code",
+        "canonical": "#e9eff9",
+        "tonalRamp": [
+          "oklch(15% 0.007 261)",
+          "oklch(26% 0.011 261)",
+          "oklch(38% 0.014 261)",
+          "oklch(49% 0.015 261)",
+          "oklch(61% 0.015 261)",
+          "oklch(72% 0.012 261)",
+          "oklch(84% 0.007 261)",
+          "oklch(95% 0.004 261)"
+        ]
+      },
+      "plate": {
+        "role": "neutral",
+        "displayName": "Plate",
+        "canonical": "#e3eaf7",
+        "tonalRamp": [
+          "oklch(15% 0.009 263)",
+          "oklch(26% 0.014 263)",
+          "oklch(38% 0.018 263)",
+          "oklch(49% 0.019 263)",
+          "oklch(61% 0.019 263)",
+          "oklch(72% 0.015 263)",
+          "oklch(84% 0.010 263)",
+          "oklch(95% 0.005 263)"
         ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#1d2024",
+        "canonical": "#0b1230",
         "tonalRamp": [
-          "#232629",
-          "#3e4349",
-          "#575f6a",
-          "#707c8b",
-          "#9199a5",
-          "#b2b7be",
-          "#d2d5d8",
-          "#f1f2f3"
+          "oklch(15% 0.027 270)",
+          "oklch(26% 0.045 270)",
+          "oklch(38% 0.057 270)",
+          "oklch(49% 0.060 270)",
+          "oklch(61% 0.060 270)",
+          "oklch(72% 0.048 270)",
+          "oklch(84% 0.030 270)",
+          "oklch(95% 0.015 270)"
         ]
       },
-      "ink-muted": {
+      "muted": {
         "role": "neutral",
-        "displayName": "Ink Muted",
-        "canonical": "#5f5b4c",
+        "displayName": "Muted",
+        "canonical": "#4c5a80",
         "tonalRamp": [
-          "#292823",
-          "#49473d",
-          "#6a6657",
-          "#8c8670",
-          "#a5a191",
-          "#bebcb2",
-          "#d8d7d2",
-          "#f3f3f1"
+          "oklch(15% 0.029 268)",
+          "oklch(26% 0.048 268)",
+          "oklch(38% 0.061 268)",
+          "oklch(49% 0.064 268)",
+          "oklch(61% 0.064 268)",
+          "oklch(72% 0.051 268)",
+          "oklch(84% 0.032 268)",
+          "oklch(95% 0.016 268)"
         ]
       },
-      "buff": {
-        "role": "primary",
-        "displayName": "Strip Buff",
-        "canonical": "#e9dcae",
-        "tonalRamp": [
-          "#352f17",
-          "#625425",
-          "#927c2f",
-          "#c5a636",
-          "#cfb867",
-          "#d9ca97",
-          "#e6dec4",
-          "#f7f5ee"
-        ]
-      },
-      "buff-edge": {
-        "role": "primary",
-        "displayName": "Buff Edge",
-        "canonical": "#c9b878",
-        "tonalRamp": [
-          "#312d1b",
-          "#5a512d",
-          "#85763c",
-          "#b39d48",
-          "#c2b174",
-          "#d0c6a0",
-          "#e2dcc9",
-          "#f6f4ef"
-        ]
-      },
-      "buff-cell": {
-        "role": "primary",
-        "displayName": "Buff Cell",
-        "canonical": "#ddce98",
-        "tonalRamp": [
-          "#332e19",
-          "#5e5329",
-          "#8c7935",
-          "#bda13f",
-          "#c8b56d",
-          "#d5c89b",
-          "#e4ddc6",
-          "#f6f4ee"
-        ]
-      },
-      "blue": {
-        "role": "primary",
-        "displayName": "Claim Blue",
-        "canonical": "#b9d3ec",
-        "tonalRamp": [
-          "#172735",
-          "#254462",
-          "#2f6292",
-          "#367fc5",
-          "#679ccf",
-          "#97b9d9",
-          "#c4d5e6",
-          "#eef2f7"
-        ]
-      },
-      "blue-edge": {
-        "role": "primary",
-        "displayName": "Blue Edge",
-        "canonical": "#86aed6",
-        "tonalRamp": [
-          "#192633",
-          "#29435e",
-          "#36618b",
-          "#407ebb",
-          "#6e9bc8",
-          "#9cb8d4",
-          "#c7d5e4",
-          "#eff2f6"
-        ]
-      },
-      "blue-cell": {
-        "role": "primary",
-        "displayName": "Blue Cell",
-        "canonical": "#a3c3e3",
-        "tonalRamp": [
-          "#182634",
-          "#274360",
-          "#33618e",
-          "#3b7ec0",
-          "#6b9bcb",
-          "#9ab8d6",
-          "#c6d5e5",
-          "#eef2f6"
-        ]
-      },
-      "salmon": {
-        "role": "primary",
-        "displayName": "Closed Salmon",
-        "canonical": "#f2b8a6",
-        "tonalRamp": [
-          "#3a1c13",
-          "#6b2f1c",
-          "#a13f20",
-          "#db4d21",
-          "#de7757",
-          "#e2a28e",
-          "#ebcabf",
-          "#f8efed"
-        ]
-      },
-      "salmon-edge": {
-        "role": "primary",
-        "displayName": "Salmon Edge",
-        "canonical": "#d98c75",
-        "tonalRamp": [
-          "#351e17",
-          "#623325",
-          "#914630",
-          "#c55737",
-          "#ce7f67",
-          "#d8a798",
-          "#e6ccc4",
-          "#f7f0ee"
-        ]
-      },
-      "salmon-cell": {
-        "role": "primary",
-        "displayName": "Salmon Cell",
-        "canonical": "#eaa590",
-        "tonalRamp": [
-          "#381d14",
-          "#68301f",
-          "#9b4126",
-          "#d35029",
-          "#d97a5d",
-          "#dfa391",
-          "#e9cac1",
-          "#f7efed"
-        ]
-      },
-      "strip-ink-muted": {
+      "line": {
         "role": "neutral",
-        "displayName": "Strip Ink Muted",
-        "canonical": "#4b4a42",
+        "displayName": "Line",
+        "canonical": "#a9b8d8",
         "tonalRamp": [
-          "#282825",
-          "#474640",
-          "#66655b",
-          "#868476",
-          "#a19f95",
-          "#bcbbb4",
-          "#d7d7d3",
-          "#f3f3f2"
+          "oklch(15% 0.022 265)",
+          "oklch(26% 0.036 265)",
+          "oklch(38% 0.046 265)",
+          "oklch(49% 0.049 265)",
+          "oklch(61% 0.049 265)",
+          "oklch(72% 0.039 265)",
+          "oklch(84% 0.024 265)",
+          "oklch(95% 0.012 265)"
         ]
       },
-      "pencil": {
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#d5deef",
+        "tonalRamp": [
+          "oklch(15% 0.011 263)",
+          "oklch(26% 0.019 263)",
+          "oklch(38% 0.024 263)",
+          "oklch(49% 0.025 263)",
+          "oklch(61% 0.025 263)",
+          "oklch(72% 0.020 263)",
+          "oklch(84% 0.013 263)",
+          "oklch(95% 0.006 263)"
+        ]
+      },
+      "hot": {
+        "role": "primary",
+        "displayName": "Signal Scarlet",
+        "canonical": "#cc1a2b",
+        "tonalRamp": [
+          "oklch(15% 0.090 24)",
+          "oklch(26% 0.150 24)",
+          "oklch(38% 0.190 24)",
+          "oklch(49% 0.200 24)",
+          "oklch(61% 0.200 24)",
+          "oklch(72% 0.160 24)",
+          "oklch(84% 0.100 24)",
+          "oklch(95% 0.050 24)"
+        ]
+      },
+      "hot-hover": {
+        "role": "primary",
+        "displayName": "Hot Hover",
+        "canonical": "#ab1221",
+        "tonalRamp": [
+          "oklch(15% 0.082 24)",
+          "oklch(26% 0.137 24)",
+          "oklch(38% 0.173 24)",
+          "oklch(49% 0.183 24)",
+          "oklch(61% 0.183 24)",
+          "oklch(72% 0.146 24)",
+          "oklch(84% 0.091 24)",
+          "oklch(95% 0.046 24)"
+        ]
+      },
+      "on-hot": {
+        "role": "primary",
+        "displayName": "On Hot",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "hot-text": {
+        "role": "primary",
+        "displayName": "Scarlet Text",
+        "canonical": "#b81424",
+        "tonalRamp": [
+          "oklch(15% 0.087 24)",
+          "oklch(26% 0.145 24)",
+          "oklch(38% 0.183 24)",
+          "oklch(49% 0.193 24)",
+          "oklch(61% 0.193 24)",
+          "oklch(72% 0.154 24)",
+          "oklch(84% 0.096 24)",
+          "oklch(95% 0.048 24)"
+        ]
+      },
+      "tint": {
+        "role": "primary",
+        "displayName": "Owner Tint",
+        "canonical": "#ffe6e6",
+        "tonalRamp": [
+          "oklch(15% 0.012 18)",
+          "oklch(26% 0.021 18)",
+          "oklch(38% 0.026 18)",
+          "oklch(49% 0.027 18)",
+          "oklch(61% 0.027 18)",
+          "oklch(72% 0.022 18)",
+          "oklch(84% 0.014 18)",
+          "oklch(95% 0.007 18)"
+        ]
+      },
+      "go": {
         "role": "tertiary",
-        "displayName": "Grease Pencil",
-        "canonical": "#a8160f",
+        "displayName": "Go Green",
+        "canonical": "#14713a",
         "tonalRamp": [
-          "#3c1210",
-          "#701b17",
-          "#a81f19",
-          "#e61f15",
-          "#e7564f",
-          "#e88d88",
-          "#eebfbd",
-          "#f9ecec"
+          "oklch(15% 0.054 152)",
+          "oklch(26% 0.090 152)",
+          "oklch(38% 0.114 152)",
+          "oklch(49% 0.120 152)",
+          "oklch(61% 0.120 152)",
+          "oklch(72% 0.096 152)",
+          "oklch(84% 0.060 152)",
+          "oklch(95% 0.030 152)"
         ]
       },
-      "pencil-bright": {
+      "link": {
         "role": "tertiary",
-        "displayName": "Bright Pencil",
-        "canonical": "#e0453b",
+        "displayName": "Link Blue",
+        "canonical": "#1747c9",
         "tonalRamp": [
-          "#391613",
-          "#6a211d",
-          "#9f2a22",
-          "#d82e23",
-          "#dd6159",
-          "#e1948f",
-          "#eac2c0",
-          "#f8eded"
+          "oklch(15% 0.090 264)",
+          "oklch(26% 0.150 264)",
+          "oklch(38% 0.190 264)",
+          "oklch(49% 0.200 264)",
+          "oklch(61% 0.200 264)",
+          "oklch(72% 0.160 264)",
+          "oklch(84% 0.100 264)",
+          "oklch(95% 0.050 264)"
         ]
       },
-      "focus": {
+      "flash": {
         "role": "neutral",
-        "displayName": "Focus Blue",
-        "canonical": "#1d4f8a",
+        "displayName": "Flash",
+        "canonical": "#dbe6ff",
         "tonalRamp": [
-          "#152537",
-          "#214166",
-          "#285c99",
-          "#2c77cf",
-          "#6096d6",
-          "#93b5dd",
-          "#c2d4e8",
-          "#edf2f7"
+          "oklch(15% 0.016 267)",
+          "oklch(26% 0.027 267)",
+          "oklch(38% 0.034 267)",
+          "oklch(49% 0.036 267)",
+          "oklch(61% 0.036 267)",
+          "oklch(72% 0.029 267)",
+          "oklch(84% 0.018 267)",
+          "oklch(95% 0.009 267)"
         ]
       },
-      "focus-dark": {
-        "role": "neutral",
-        "displayName": "Focus Light",
-        "canonical": "#8fb8e2",
+      "line-green": {
+        "role": "secondary",
+        "displayName": "Line Green",
+        "canonical": "#14803a",
         "tonalRamp": [
-          "#172636",
-          "#244363",
-          "#2e6093",
-          "#347dc7",
-          "#669ad0",
-          "#96b8d9",
-          "#c4d5e6",
-          "#eef2f7"
+          "oklch(15% 0.063 149)",
+          "oklch(26% 0.105 149)",
+          "oklch(38% 0.133 149)",
+          "oklch(49% 0.140 149)",
+          "oklch(61% 0.140 149)",
+          "oklch(72% 0.112 149)",
+          "oklch(84% 0.070 149)",
+          "oklch(95% 0.035 149)"
+        ]
+      },
+      "line-cobalt": {
+        "role": "secondary",
+        "displayName": "Line Cobalt",
+        "canonical": "#1e5bff",
+        "tonalRamp": [
+          "oklch(15% 0.090 264)",
+          "oklch(26% 0.150 264)",
+          "oklch(38% 0.190 264)",
+          "oklch(49% 0.200 264)",
+          "oklch(61% 0.200 264)",
+          "oklch(72% 0.160 264)",
+          "oklch(84% 0.100 264)",
+          "oklch(95% 0.050 264)"
+        ]
+      },
+      "line-scarlet": {
+        "role": "secondary",
+        "displayName": "Line Scarlet",
+        "canonical": "#d81e2c",
+        "tonalRamp": [
+          "oklch(15% 0.090 25)",
+          "oklch(26% 0.150 25)",
+          "oklch(38% 0.190 25)",
+          "oklch(49% 0.200 25)",
+          "oklch(61% 0.200 25)",
+          "oklch(72% 0.160 25)",
+          "oklch(84% 0.100 25)",
+          "oklch(95% 0.050 25)"
+        ]
+      },
+      "line-amber": {
+        "role": "secondary",
+        "displayName": "Line Amber",
+        "canonical": "#a46a00",
+        "tonalRamp": [
+          "oklch(15% 0.055 72)",
+          "oklch(26% 0.092 72)",
+          "oklch(38% 0.117 72)",
+          "oklch(49% 0.123 72)",
+          "oklch(61% 0.123 72)",
+          "oklch(72% 0.098 72)",
+          "oklch(84% 0.061 72)",
+          "oklch(95% 0.031 72)"
+        ]
+      },
+      "line-violet": {
+        "role": "secondary",
+        "displayName": "Line Violet",
+        "canonical": "#7b3fc4",
+        "tonalRamp": [
+          "oklch(15% 0.089 300)",
+          "oklch(26% 0.148 300)",
+          "oklch(38% 0.187 300)",
+          "oklch(49% 0.197 300)",
+          "oklch(61% 0.197 300)",
+          "oklch(72% 0.158 300)",
+          "oklch(84% 0.099 300)",
+          "oklch(95% 0.049 300)"
+        ]
+      },
+      "line-teal": {
+        "role": "secondary",
+        "displayName": "Line Teal",
+        "canonical": "#00808a",
+        "tonalRamp": [
+          "oklch(15% 0.042 204)",
+          "oklch(26% 0.070 204)",
+          "oklch(38% 0.089 204)",
+          "oklch(49% 0.093 204)",
+          "oklch(61% 0.093 204)",
+          "oklch(72% 0.075 204)",
+          "oklch(84% 0.047 204)",
+          "oklch(95% 0.023 204)"
+        ]
+      },
+      "line-magenta": {
+        "role": "secondary",
+        "displayName": "Line Magenta",
+        "canonical": "#c2257f",
+        "tonalRamp": [
+          "oklch(15% 0.090 352)",
+          "oklch(26% 0.150 352)",
+          "oklch(38% 0.190 352)",
+          "oklch(49% 0.200 352)",
+          "oklch(61% 0.200 352)",
+          "oklch(72% 0.160 352)",
+          "oklch(84% 0.100 352)",
+          "oklch(95% 0.050 352)"
+        ]
+      },
+      "line-brown": {
+        "role": "secondary",
+        "displayName": "Line Brown",
+        "canonical": "#7d5532",
+        "tonalRamp": [
+          "oklch(15% 0.033 61)",
+          "oklch(26% 0.055 61)",
+          "oklch(38% 0.069 61)",
+          "oklch(49% 0.073 61)",
+          "oklch(61% 0.073 61)",
+          "oklch(72% 0.058 61)",
+          "oklch(84% 0.036 61)",
+          "oklch(95% 0.018 61)"
+        ]
+      },
+      "line-other": {
+        "role": "secondary",
+        "displayName": "Shared Grey",
+        "canonical": "#68759a",
+        "tonalRamp": [
+          "oklch(15% 0.027 269)",
+          "oklch(26% 0.045 269)",
+          "oklch(38% 0.057 269)",
+          "oklch(49% 0.060 269)",
+          "oklch(61% 0.060 269)",
+          "oklch(72% 0.048 269)",
+          "oklch(84% 0.030 269)",
+          "oklch(95% 0.015 269)"
+        ]
+      },
+      "on-line": {
+        "role": "neutral",
+        "displayName": "On Line",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "shell-dark": {
+        "role": "neutral",
+        "displayName": "Midnight Shell (dark)",
+        "canonical": "#060b26",
+        "tonalRamp": [
+          "oklch(15% 0.025 270)",
+          "oklch(26% 0.042 270)",
+          "oklch(38% 0.053 270)",
+          "oklch(49% 0.056 270)",
+          "oklch(61% 0.056 270)",
+          "oklch(72% 0.045 270)",
+          "oklch(84% 0.028 270)",
+          "oklch(95% 0.014 270)"
+        ]
+      },
+      "shell-raised-dark": {
+        "role": "neutral",
+        "displayName": "Shell Raised (dark)",
+        "canonical": "#1a2658",
+        "tonalRamp": [
+          "oklch(15% 0.041 270)",
+          "oklch(26% 0.069 270)",
+          "oklch(38% 0.087 270)",
+          "oklch(49% 0.091 270)",
+          "oklch(61% 0.091 270)",
+          "oklch(72% 0.073 270)",
+          "oklch(84% 0.046 270)",
+          "oklch(95% 0.023 270)"
+        ]
+      },
+      "shell-line-dark": {
+        "role": "neutral",
+        "displayName": "Shell Line (dark)",
+        "canonical": "#3d4d8c",
+        "tonalRamp": [
+          "oklch(15% 0.047 271)",
+          "oklch(26% 0.079 271)",
+          "oklch(38% 0.100 271)",
+          "oklch(49% 0.105 271)",
+          "oklch(61% 0.105 271)",
+          "oklch(72% 0.084 271)",
+          "oklch(84% 0.053 271)",
+          "oklch(95% 0.026 271)"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "#0a1238",
+        "tonalRamp": [
+          "oklch(15% 0.034 270)",
+          "oklch(26% 0.056 270)",
+          "oklch(38% 0.071 270)",
+          "oklch(49% 0.075 270)",
+          "oklch(61% 0.075 270)",
+          "oklch(72% 0.060 270)",
+          "oklch(84% 0.037 270)",
+          "oklch(95% 0.019 270)"
+        ]
+      },
+      "side-dark": {
+        "role": "neutral",
+        "displayName": "Side (dark)",
+        "canonical": "#0e1848",
+        "tonalRamp": [
+          "oklch(15% 0.041 269)",
+          "oklch(26% 0.068 269)",
+          "oklch(38% 0.086 269)",
+          "oklch(49% 0.090 269)",
+          "oklch(61% 0.090 269)",
+          "oklch(72% 0.072 269)",
+          "oklch(84% 0.045 269)",
+          "oklch(95% 0.023 269)"
+        ]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Card (dark)",
+        "canonical": "#18245a",
+        "tonalRamp": [
+          "oklch(15% 0.044 270)",
+          "oklch(26% 0.074 270)",
+          "oklch(38% 0.093 270)",
+          "oklch(49% 0.098 270)",
+          "oklch(61% 0.098 270)",
+          "oklch(72% 0.078 270)",
+          "oklch(84% 0.049 270)",
+          "oklch(95% 0.025 270)"
+        ]
+      },
+      "field-dark": {
+        "role": "neutral",
+        "displayName": "Field (dark)",
+        "canonical": "#0e1848",
+        "tonalRamp": [
+          "oklch(15% 0.041 269)",
+          "oklch(26% 0.068 269)",
+          "oklch(38% 0.086 269)",
+          "oklch(49% 0.090 269)",
+          "oklch(61% 0.090 269)",
+          "oklch(72% 0.072 269)",
+          "oklch(84% 0.045 269)",
+          "oklch(95% 0.023 269)"
+        ]
+      },
+      "hover-dark": {
+        "role": "neutral",
+        "displayName": "Hover (dark)",
+        "canonical": "#111b4b",
+        "tonalRamp": [
+          "oklch(15% 0.040 270)",
+          "oklch(26% 0.067 270)",
+          "oklch(38% 0.085 270)",
+          "oklch(49% 0.090 270)",
+          "oklch(61% 0.090 270)",
+          "oklch(72% 0.072 270)",
+          "oklch(84% 0.045 270)",
+          "oklch(95% 0.022 270)"
+        ]
+      },
+      "code-dark": {
+        "role": "neutral",
+        "displayName": "Code (dark)",
+        "canonical": "#18245a",
+        "tonalRamp": [
+          "oklch(15% 0.044 270)",
+          "oklch(26% 0.074 270)",
+          "oklch(38% 0.093 270)",
+          "oklch(49% 0.098 270)",
+          "oklch(61% 0.098 270)",
+          "oklch(72% 0.078 270)",
+          "oklch(84% 0.049 270)",
+          "oklch(95% 0.025 270)"
+        ]
+      },
+      "plate-dark": {
+        "role": "neutral",
+        "displayName": "Plate (dark)",
+        "canonical": "#2c3b82",
+        "tonalRamp": [
+          "oklch(15% 0.054 271)",
+          "oklch(26% 0.090 271)",
+          "oklch(38% 0.114 271)",
+          "oklch(49% 0.120 271)",
+          "oklch(61% 0.120 271)",
+          "oklch(72% 0.096 271)",
+          "oklch(84% 0.060 271)",
+          "oklch(95% 0.030 271)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted (dark)",
+        "canonical": "#abb8e2",
+        "tonalRamp": [
+          "oklch(15% 0.028 271)",
+          "oklch(26% 0.046 271)",
+          "oklch(38% 0.059 271)",
+          "oklch(49% 0.062 271)",
+          "oklch(61% 0.062 271)",
+          "oklch(72% 0.049 271)",
+          "oklch(84% 0.031 271)",
+          "oklch(95% 0.015 271)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Line (dark)",
+        "canonical": "#4a5b9e",
+        "tonalRamp": [
+          "oklch(15% 0.049 271)",
+          "oklch(26% 0.082 271)",
+          "oklch(38% 0.104 271)",
+          "oklch(49% 0.109 271)",
+          "oklch(61% 0.109 271)",
+          "oklch(72% 0.087 271)",
+          "oklch(84% 0.055 271)",
+          "oklch(95% 0.027 271)"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "canonical": "#24326f",
+        "tonalRamp": [
+          "oklch(15% 0.048 270)",
+          "oklch(26% 0.080 270)",
+          "oklch(38% 0.101 270)",
+          "oklch(49% 0.107 270)",
+          "oklch(61% 0.107 270)",
+          "oklch(72% 0.085 270)",
+          "oklch(84% 0.053 270)",
+          "oklch(95% 0.027 270)"
+        ]
+      },
+      "hot-dark": {
+        "role": "primary",
+        "displayName": "Signal Scarlet (dark)",
+        "canonical": "#ff5562",
+        "tonalRamp": [
+          "oklch(15% 0.090 20)",
+          "oklch(26% 0.150 20)",
+          "oklch(38% 0.190 20)",
+          "oklch(49% 0.200 20)",
+          "oklch(61% 0.200 20)",
+          "oklch(72% 0.160 20)",
+          "oklch(84% 0.100 20)",
+          "oklch(95% 0.050 20)"
+        ]
+      },
+      "hot-hover-dark": {
+        "role": "primary",
+        "displayName": "Hot Hover (dark)",
+        "canonical": "#ff7680",
+        "tonalRamp": [
+          "oklch(15% 0.075 18)",
+          "oklch(26% 0.125 18)",
+          "oklch(38% 0.159 18)",
+          "oklch(49% 0.167 18)",
+          "oklch(61% 0.167 18)",
+          "oklch(72% 0.134 18)",
+          "oklch(84% 0.084 18)",
+          "oklch(95% 0.042 18)"
+        ]
+      },
+      "on-hot-dark": {
+        "role": "primary",
+        "displayName": "On Hot (dark)",
+        "canonical": "#1d0408",
+        "tonalRamp": [
+          "oklch(15% 0.021 12)",
+          "oklch(26% 0.035 12)",
+          "oklch(38% 0.044 12)",
+          "oklch(49% 0.047 12)",
+          "oklch(61% 0.047 12)",
+          "oklch(72% 0.037 12)",
+          "oklch(84% 0.023 12)",
+          "oklch(95% 0.012 12)"
+        ]
+      },
+      "hot-text-dark": {
+        "role": "primary",
+        "displayName": "Scarlet Text (dark)",
+        "canonical": "#ff8b93",
+        "tonalRamp": [
+          "oklch(15% 0.063 17)",
+          "oklch(26% 0.105 17)",
+          "oklch(38% 0.133 17)",
+          "oklch(49% 0.140 17)",
+          "oklch(61% 0.140 17)",
+          "oklch(72% 0.112 17)",
+          "oklch(84% 0.070 17)",
+          "oklch(95% 0.035 17)"
+        ]
+      },
+      "tint-dark": {
+        "role": "primary",
+        "displayName": "Owner Tint (dark)",
+        "canonical": "#2b2357",
+        "tonalRamp": [
+          "oklch(15% 0.041 287)",
+          "oklch(26% 0.068 287)",
+          "oklch(38% 0.086 287)",
+          "oklch(49% 0.090 287)",
+          "oklch(61% 0.090 287)",
+          "oklch(72% 0.072 287)",
+          "oklch(84% 0.045 287)",
+          "oklch(95% 0.023 287)"
+        ]
+      },
+      "go-dark": {
+        "role": "tertiary",
+        "displayName": "Go Green (dark)",
+        "canonical": "#5fdc8f",
+        "tonalRamp": [
+          "oklch(15% 0.071 154)",
+          "oklch(26% 0.118 154)",
+          "oklch(38% 0.149 154)",
+          "oklch(49% 0.157 154)",
+          "oklch(61% 0.157 154)",
+          "oklch(72% 0.126 154)",
+          "oklch(84% 0.078 154)",
+          "oklch(95% 0.039 154)"
+        ]
+      },
+      "link-dark": {
+        "role": "tertiary",
+        "displayName": "Link Blue (dark)",
+        "canonical": "#9db8ff",
+        "tonalRamp": [
+          "oklch(15% 0.048 268)",
+          "oklch(26% 0.079 268)",
+          "oklch(38% 0.101 268)",
+          "oklch(49% 0.106 268)",
+          "oklch(61% 0.106 268)",
+          "oklch(72% 0.085 268)",
+          "oklch(84% 0.053 268)",
+          "oklch(95% 0.026 268)"
+        ]
+      },
+      "flash-dark": {
+        "role": "neutral",
+        "displayName": "Flash (dark)",
+        "canonical": "#26357a",
+        "tonalRamp": [
+          "oklch(15% 0.053 270)",
+          "oklch(26% 0.089 270)",
+          "oklch(38% 0.113 270)",
+          "oklch(49% 0.119 270)",
+          "oklch(61% 0.119 270)",
+          "oklch(72% 0.095 270)",
+          "oklch(84% 0.059 270)",
+          "oklch(95% 0.030 270)"
+        ]
+      },
+      "line-green-dark": {
+        "role": "secondary",
+        "displayName": "Line Green (dark)",
+        "canonical": "#37c26b",
+        "tonalRamp": [
+          "oklch(15% 0.077 151)",
+          "oklch(26% 0.129 151)",
+          "oklch(38% 0.163 151)",
+          "oklch(49% 0.171 151)",
+          "oklch(61% 0.171 151)",
+          "oklch(72% 0.137 151)",
+          "oklch(84% 0.086 151)",
+          "oklch(95% 0.043 151)"
+        ]
+      },
+      "line-cobalt-dark": {
+        "role": "secondary",
+        "displayName": "Line Cobalt (dark)",
+        "canonical": "#5b8dff",
+        "tonalRamp": [
+          "oklch(15% 0.080 264)",
+          "oklch(26% 0.133 264)",
+          "oklch(38% 0.169 264)",
+          "oklch(49% 0.177 264)",
+          "oklch(61% 0.177 264)",
+          "oklch(72% 0.142 264)",
+          "oklch(84% 0.089 264)",
+          "oklch(95% 0.044 264)"
+        ]
+      },
+      "line-scarlet-dark": {
+        "role": "secondary",
+        "displayName": "Line Scarlet (dark)",
+        "canonical": "#ff4a58",
+        "tonalRamp": [
+          "oklch(15% 0.090 21)",
+          "oklch(26% 0.150 21)",
+          "oklch(38% 0.190 21)",
+          "oklch(49% 0.200 21)",
+          "oklch(61% 0.200 21)",
+          "oklch(72% 0.160 21)",
+          "oklch(84% 0.100 21)",
+          "oklch(95% 0.050 21)"
+        ]
+      },
+      "line-amber-dark": {
+        "role": "secondary",
+        "displayName": "Line Amber (dark)",
+        "canonical": "#ffc20e",
+        "tonalRamp": [
+          "oklch(15% 0.077 85)",
+          "oklch(26% 0.129 85)",
+          "oklch(38% 0.163 85)",
+          "oklch(49% 0.172 85)",
+          "oklch(61% 0.172 85)",
+          "oklch(72% 0.137 85)",
+          "oklch(84% 0.086 85)",
+          "oklch(95% 0.043 85)"
+        ]
+      },
+      "line-violet-dark": {
+        "role": "secondary",
+        "displayName": "Line Violet (dark)",
+        "canonical": "#b98cff",
+        "tonalRamp": [
+          "oklch(15% 0.075 300)",
+          "oklch(26% 0.125 300)",
+          "oklch(38% 0.158 300)",
+          "oklch(49% 0.166 300)",
+          "oklch(61% 0.166 300)",
+          "oklch(72% 0.133 300)",
+          "oklch(84% 0.083 300)",
+          "oklch(95% 0.042 300)"
+        ]
+      },
+      "line-teal-dark": {
+        "role": "secondary",
+        "displayName": "Line Teal (dark)",
+        "canonical": "#2cc7cf",
+        "tonalRamp": [
+          "oklch(15% 0.054 200)",
+          "oklch(26% 0.091 200)",
+          "oklch(38% 0.115 200)",
+          "oklch(49% 0.121 200)",
+          "oklch(61% 0.121 200)",
+          "oklch(72% 0.097 200)",
+          "oklch(84% 0.060 200)",
+          "oklch(95% 0.030 200)"
+        ]
+      },
+      "line-magenta-dark": {
+        "role": "secondary",
+        "displayName": "Line Magenta (dark)",
+        "canonical": "#ff7cc0",
+        "tonalRamp": [
+          "oklch(15% 0.079 350)",
+          "oklch(26% 0.131 350)",
+          "oklch(38% 0.166 350)",
+          "oklch(49% 0.175 350)",
+          "oklch(61% 0.175 350)",
+          "oklch(72% 0.140 350)",
+          "oklch(84% 0.088 350)",
+          "oklch(95% 0.044 350)"
+        ]
+      },
+      "line-brown-dark": {
+        "role": "secondary",
+        "displayName": "Line Brown (dark)",
+        "canonical": "#cfa171",
+        "tonalRamp": [
+          "oklch(15% 0.038 67)",
+          "oklch(26% 0.063 67)",
+          "oklch(38% 0.080 67)",
+          "oklch(49% 0.084 67)",
+          "oklch(61% 0.084 67)",
+          "oklch(72% 0.067 67)",
+          "oklch(84% 0.042 67)",
+          "oklch(95% 0.021 67)"
+        ]
+      },
+      "line-other-dark": {
+        "role": "secondary",
+        "displayName": "Shared Grey (dark)",
+        "canonical": "#7f8cba",
+        "tonalRamp": [
+          "oklch(15% 0.032 272)",
+          "oklch(26% 0.053 272)",
+          "oklch(38% 0.067 272)",
+          "oklch(49% 0.071 272)",
+          "oklch(61% 0.071 272)",
+          "oklch(72% 0.057 272)",
+          "oklch(84% 0.035 272)",
+          "oklch(95% 0.018 272)"
+        ]
+      },
+      "on-line-dark": {
+        "role": "neutral",
+        "displayName": "On Line (dark)",
+        "canonical": "#0a1238",
+        "tonalRamp": [
+          "oklch(15% 0.034 270)",
+          "oklch(26% 0.056 270)",
+          "oklch(38% 0.071 270)",
+          "oklch(49% 0.075 270)",
+          "oklch(61% 0.075 270)",
+          "oklch(72% 0.060 270)",
+          "oklch(84% 0.037 270)",
+          "oklch(95% 0.019 270)"
         ]
       }
     },
     "typographyMeta": {
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "SWITCHBOARD in the top bar only."
+        "purpose": "Switchboard in the top bar and on the login card."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Channel name over the transcript."
+        "purpose": "Channel name above the messages."
       },
-      "strip-number": {
-        "displayName": "Strip Number",
-        "purpose": "Task number in a strip number cell."
+      "section": {
+        "displayName": "Section",
+        "purpose": "Agents, Open, Claimed, Done, Locks."
+      },
+      "plate-number": {
+        "displayName": "Plate Number",
+        "purpose": "Task number on a card."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Strip titles, two-line clamp."
+        "purpose": "Card titles, agent and author names."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Messages, max 78ch."
+        "purpose": "Messages, at most 72ch wide."
       },
       "meta": {
         "displayName": "Meta",
-        "purpose": "Machine, time, subtitles, status lines, hints."
+        "purpose": "Time, message number, status, hints."
       },
-      "rack-label": {
-        "displayName": "Rack Label",
-        "purpose": "Rack headings and (at 0.12em) day dividers, uppercase."
-      },
-      "pill": {
-        "displayName": "Pill",
-        "purpose": "State stamps and the FOR YOU tag, uppercase."
-      },
-      "pen": {
-        "displayName": "Pen",
-        "purpose": "Pencil notes on strips (FAILED, WAITING, countdowns), uppercase."
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "State tags and \"for you\"."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Message ids, refs, code."
+        "purpose": "Code, commands and addresses."
       }
     },
     "shadows": [
       {
-        "name": "strip-print",
-        "value": "0 1px 2px rgb(0 0 0 / 0.28)",
-        "purpose": "Every strip at rest."
-      },
-      {
-        "name": "strip-in-flight",
-        "value": "0 10px 24px rgb(0 0 0 / 0.35)",
-        "purpose": "Start frame of the rack slide; settles to strip-print."
-      },
-      {
-        "name": "jump",
-        "value": "0 4px 14px rgb(0 0 0 / 0.22)",
-        "purpose": "Floating jump-to-new-messages button."
+        "name": "jump-button",
+        "value": "0 6px 18px rgb(11 18 48 / 0.28)",
+        "purpose": "\"New messages below\"."
       },
       {
         "name": "toast",
-        "value": "0 6px 20px rgb(0 0 0 / 0.3)",
-        "purpose": "Toasts."
+        "value": "0 8px 24px rgb(11 18 48 / 0.32)",
+        "purpose": "short notices at the bottom."
+      },
+      {
+        "name": "card-in-motion",
+        "value": "0 12px 28px rgb(11 18 48 / 0.3)",
+        "purpose": "the first frame of a card that slides to its new group."
+      },
+      {
+        "name": "login-card",
+        "value": "0 24px 60px rgb(3 7 28 / 0.45)",
+        "purpose": "the one panel above the drawn map."
       }
     ],
     "motion": [
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "The only easing; all transitions and the rack slide."
+        "purpose": "All state transitions, 120 to 180ms."
       },
       {
-        "name": "rack-slide",
-        "value": "420ms",
-        "purpose": "FLIP slide of a strip between racks, from strip-in-flight to rest. Skipped under reduced motion."
+        "name": "signal",
+        "value": "760ms cubic-bezier(0.45, 0, 0.2, 1)",
+        "purpose": "One light along the author's line for a new message; skipped with reduced motion."
       },
       {
-        "name": "state",
-        "value": "120-160ms",
-        "purpose": "Hover and colour transitions on tabs, buttons, strips; action reveal 120ms."
+        "name": "station-swell",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1), 680ms delay",
+        "purpose": "The new station swells once as the light arrives."
+      },
+      {
+        "name": "card-slide",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "A card moves to its new group; skipped with reduced motion."
       },
       {
         "name": "flash-fade",
-        "value": "600ms",
-        "purpose": "Buff flash on a followed message fades out."
-      },
-      {
-        "name": "reduced-motion",
-        "value": "0ms",
-        "purpose": "prefers-reduced-motion zeroes all transitions and animations."
+        "value": "600ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The ground of a message just jumped to fades after 900ms."
       }
     ],
     "breakpoints": [
       {
-        "name": "single-pane",
+        "name": "phone",
         "value": "900px"
+      },
+      {
+        "name": "medium",
+        "value": "1240px"
       }
     ]
   },
@@ -468,119 +1113,175 @@
       "name": "Send Button",
       "kind": "button",
       "refersTo": "button-send",
-      "description": "Primary composer action: ink fill, paper text.",
+      "description": "The primary action of the board; the only button with a scarlet fill.",
       "html": "<button class=\"ds-send\"><svg viewBox=\"0 0 20 20\"><path d=\"M3 10h12M10 4l6 6-6 6\"/></svg>Send</button>",
-      "css": ".ds-send{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:4px;background:var(--ink,#1d2024);color:var(--paper,#f4f1e6);font:600 15px/1 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),transform 120ms cubic-bezier(0.16,1,0.3,1)}.ds-send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ds-send:hover{background:#33383f}.ds-send:active{transform:translateY(1px)}.ds-send:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}"
+      "css": ".ds-send{display:inline-flex;align-items:center;gap:8px;height:41px;padding:0 18px;border:0;border-radius:7px;background:var(--hot,#cc1a2b);color:var(--on-hot,#fff);font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:15px;font-weight:700;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),transform 120ms cubic-bezier(0.16,1,0.3,1)}.ds-send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ds-send:hover{background:var(--hot-hover,#ab1221)}.ds-send:active{transform:translateY(1px)}.ds-send:focus-visible{outline:2px solid var(--focus,#1747c9);outline-offset:2px}.ds-send:disabled{opacity:.55;cursor:progress}"
     },
     {
-      "name": "Send as Task",
+      "name": "Small Buttons",
       "kind": "button",
-      "refersTo": "button-send-task",
-      "description": "Composer send in Task mode: buff stock with an inset edge rule.",
-      "html": "<button class=\"ds-send-task\"><svg viewBox=\"0 0 20 20\"><path d=\"M10 4v12M4 10h12\"/></svg>Create task</button>",
-      "css": ".ds-send-task{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:4px;background:var(--buff,#e9dcae);color:var(--ink,#1d2024);box-shadow:inset 0 0 0 1px var(--buff-edge,#c9b878);font:600 15px/1 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-send-task svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}.ds-send-task:hover{background:var(--buff-cell,#ddce98)}.ds-send-task:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}"
+      "refersTo": "button-small",
+      "description": "Actions inside an open card: main, dangerous and plain.",
+      "html": "<div class=\"ds-actions\"><button class=\"ds-sbtn ds-primary\"><svg viewBox=\"0 0 20 20\"><path d=\"m4 10.5 4 4 8-9\"/></svg>Mark done</button><button class=\"ds-sbtn ds-danger\"><svg viewBox=\"0 0 20 20\"><path d=\"m5 5 10 10M15 5 5 15\"/></svg>Mark failed</button><button class=\"ds-sbtn\">Release</button></div>",
+      "css": ".ds-actions{display:flex;flex-wrap:wrap;gap:6px}.ds-sbtn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line,#a9b8d8);border-radius:5px;background:transparent;color:var(--ink,#0b1230);font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:13.5px;font-weight:600;cursor:pointer;transition:background-color 140ms cubic-bezier(0.16,1,0.3,1)}.ds-sbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ds-sbtn:hover{background:var(--code,#e9eff9)}.ds-sbtn:focus-visible{outline:2px solid var(--focus,#1747c9);outline-offset:2px}.ds-primary{background:var(--ink,#0b1230);color:var(--bg,#fff);border-color:var(--ink,#0b1230)}.ds-primary:hover{background:var(--muted,#4c5a80);border-color:var(--muted,#4c5a80)}.ds-danger{color:var(--hot-text,#b81424);border-color:currentColor}"
     },
     {
-      "name": "Strip Buttons",
-      "kind": "button",
-      "refersTo": "strip-button",
-      "description": "Actions inside an expanded strip: default, primary, danger.",
-      "html": "<div class=\"ds-stock\"><button class=\"ds-sbtn ds-sbtn-primary\">Claim</button><button class=\"ds-sbtn\">Reassign</button><button class=\"ds-sbtn ds-sbtn-danger\">Fail</button></div>",
-      "css": ".ds-stock{display:flex;gap:6px;padding:12px;background:var(--buff,#e9dcae)}.ds-sbtn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgb(29 32 36 / 0.35);border-radius:3px;background:rgb(255 255 255 / 0.5);color:var(--ink,#1d2024);font:600 13px/1.45 \"Barlow\",system-ui,sans-serif;cursor:pointer;transition:background-color 140ms cubic-bezier(0.16,1,0.3,1)}.ds-sbtn:hover{background:#fff}.ds-sbtn:focus-visible{outline:2px solid var(--focus,#1d4f8a);outline-offset:2px}.ds-sbtn-primary{background:var(--ink,#1d2024);color:var(--paper,#f4f1e6);border-color:var(--ink,#1d2024)}.ds-sbtn-primary:hover{background:#33383f}.ds-sbtn-danger{color:var(--pencil,#a8160f);border-color:rgb(168 22 15 / 0.5)}"
-    },
-    {
-      "name": "Paper Input",
+      "name": "Text Field",
       "kind": "input",
-      "refersTo": "input-paper",
-      "description": "Composer, topic and strip-form fields on paper.",
-      "html": "<input class=\"ds-input\" placeholder=\"Message #general\">",
-      "css": ".ds-input{width:100%;padding:9px 12px;border:1px solid var(--paper-rule,#d8d2bd);border-radius:4px;background:#fffdf6;color:var(--ink,#1d2024);caret-color:var(--pencil,#a8160f);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif}.ds-input::placeholder{color:#6f6a57}.ds-input:hover{border-color:#c9c2a8}.ds-input:focus{outline:2px solid var(--focus,#1d4f8a);outline-offset:-1px;border-color:transparent}"
+      "refersTo": "input",
+      "description": "Composer and forms.",
+      "html": "<input class=\"ds-field\" aria-label=\"Message\" placeholder=\"Message #general\">",
+      "css": ".ds-field{width:100%;box-sizing:border-box;padding:8px 11px;border:1px solid var(--line,#a9b8d8);border-radius:7px;background:var(--field,#fff);color:var(--ink,#0b1230);caret-color:var(--hot,#cc1a2b);font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:15px}.ds-field::placeholder{color:var(--muted,#4c5a80);opacity:1}.ds-field:focus{outline:2px solid var(--focus,#1747c9);outline-offset:-1px;border-color:transparent}"
+    },
+    {
+      "name": "Mode Switch",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Post as a message or as a task.",
+      "html": "<div class=\"ds-mode\" role=\"radiogroup\" aria-label=\"Post as\"><label><input type=\"radio\" name=\"ds-mode\" checked><span>Message</span></label><label><input type=\"radio\" name=\"ds-mode\"><span>Task</span></label></div>",
+      "css": ".ds-mode{display:inline-flex;gap:2px;padding:3px;border-radius:7px;background:var(--side,#e9eff9);font-family:var(--sans,Figtree,system-ui,sans-serif);}.ds-mode label{position:relative}.ds-mode input{position:absolute;opacity:0;pointer-events:none}.ds-mode span{display:block;padding:3px 12px;border-radius:5px;font-size:13.5px;font-weight:600;color:var(--muted,#4c5a80);cursor:pointer}.ds-mode span:hover{color:var(--ink,#0b1230)}.ds-mode input:checked+span{background:var(--ink,#0b1230);color:var(--bg,#fff)}.ds-mode input:focus-visible+span{outline:2px solid var(--focus,#1747c9);outline-offset:1px}"
     },
     {
       "name": "Channel Tabs",
       "kind": "nav",
       "refersTo": "tab-active",
-      "description": "Folder tabs in the top bar; the current tab is paper joined to the transcript.",
-      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\" href=\"#\"># general</a><a class=\"ds-tab\" href=\"#\"># research <span class=\"ds-badge\">3</span></a><a class=\"ds-tab\" href=\"#\"># ops <span class=\"ds-badge ds-badge-pen\">1</span></a></nav>",
-      "css": ".ds-tabs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:0 20px;background:var(--bay-deep,#22262b);font:500 15px/1.45 \"Barlow\",system-ui,sans-serif}.ds-tab{display:flex;align-items:center;gap:7px;padding:8px 14px 9px;border-radius:4px 4px 0 0;color:var(--bay-muted,#aab1ba);text-decoration:none;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-tab:hover{color:var(--bay-text,#e7e9ec);background:#2d3238}.ds-tab:focus-visible{outline:2px solid var(--focus-dark,#8fb8e2);outline-offset:2px}.ds-tab[aria-current=\"page\"]{background:var(--paper,#f4f1e6);color:var(--ink,#1d2024);font-weight:600}.ds-badge{min-width:20px;padding:0 6px;border-radius:10px;text-align:center;font:600 12px/18px \"Barlow\",system-ui,sans-serif;background:var(--bay-line,#3a4149);color:var(--bay-text,#e7e9ec)}.ds-badge-pen{background:var(--pencil,#a8160f);color:#fff}"
+      "description": "Tabs on the midnight shell. The current one is white in both themes; a mention turns the count scarlet.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Channels\"><a class=\"ds-tab\" href=\"#\" aria-current=\"page\"># general</a><a class=\"ds-tab\" href=\"#\"># deploy <b class=\"ds-badge\">3</b></a><a class=\"ds-tab\" href=\"#\"># research <b class=\"ds-badge ds-mention\">1</b></a></nav>",
+      "css": ".ds-tabs{display:flex;gap:4px;padding:12px;background:var(--shell,#0b1a4a);font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:15px}.ds-tab{display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:7px;color:var(--shell-muted,#b9c5ee);text-decoration:none;font-weight:600;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-tab:hover{color:var(--shell-text,#fff);background:var(--shell-raised,#1b2d6b)}.ds-tab[aria-current=page]{background:#fff;color:#0b1230;font-weight:700}.ds-tab:focus-visible{outline:2px solid var(--shell-focus,#ffc20e);outline-offset:2px}.ds-badge{min-width:20px;box-sizing:border-box;padding:0 6px;border-radius:10px;text-align:center;font-size:12px;font-weight:700;line-height:20px;background:var(--shell-line,#4559a0);color:#fff}.ds-badge.ds-mention{background:var(--hot,#cc1a2b);color:var(--on-hot,#fff)}"
     },
     {
-      "name": "State Pills",
+      "name": "Tags",
       "kind": "chip",
-      "refersTo": "pill-claimed",
-      "description": "Condensed uppercase stamps on transcript system lines.",
-      "html": "<div class=\"ds-pills\"><span class=\"ds-pill ds-claimed\">Claimed</span><span class=\"ds-pill ds-done\">Done</span><span class=\"ds-pill ds-failed\">Failed</span><span class=\"ds-pill ds-note\">Note</span><span class=\"ds-pill ds-failed\">For you</span></div>",
-      "css": ".ds-pills{display:flex;gap:8px;padding:12px;background:var(--paper,#f4f1e6)}.ds-pill{padding:0 6px;border-radius:3px;font:600 12px/18px \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.08em;text-transform:uppercase;background:var(--paper-line,#e2dccb);color:var(--ink-muted,#5f5b4c)}.ds-claimed{background:var(--blue,#b9d3ec);color:var(--ink,#1d2024)}.ds-done{background:var(--salmon,#f2b8a6);color:var(--ink,#1d2024)}.ds-failed{background:var(--pencil,#a8160f);color:#fff}.ds-note{background:var(--buff,#e9dcae);color:var(--ink,#1d2024)}"
+      "refersTo": "tag-for-you",
+      "description": "State tags of one-line entries, and the tag on a message to the owner.",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag\">claimed</span><span class=\"ds-tag ds-done\">done</span><span class=\"ds-tag ds-hot\">failed</span><span class=\"ds-tag ds-hot\">for you</span></div>",
+      "css": ".ds-tags{display:flex;gap:8px}.ds-tag{padding:0 7px;border-radius:4px;font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:12.5px;font-weight:700;line-height:20px;background:var(--code,#e9eff9);color:var(--ink,#0b1230)}.ds-done{background:var(--ink,#0b1230);color:var(--bg,#fff)}.ds-hot{background:var(--hot,#cc1a2b);color:var(--on-hot,#fff)}"
     },
     {
-      "name": "Flight Strip",
+      "name": "Task Card",
       "kind": "card",
-      "refersTo": "strip-claimed",
-      "description": "Signature: ruled three-cell strip in its state stock; claimed strips draw a pencil held bar; strips needing the owner are cocked 14px.",
-      "html": "<ol class=\"ds-rack\"><li class=\"ds-strip\" tabindex=\"0\"><span class=\"ds-num\">11</span><div><span class=\"ds-title\">Rotate Open WebUI logs, they are at 4 GB</span><span class=\"ds-sub\">from owner · #general</span></div><div class=\"ds-side\">anyone</div></li><li class=\"ds-strip ds-cocked\" tabindex=\"0\"><span class=\"ds-num\">25</span><div><span class=\"ds-title\">Approve the port 666 deploy</span><span class=\"ds-sub\">from laptop · #general</span></div><div class=\"ds-side\"><b>for owner</b></div></li><li class=\"ds-strip ds-claimed\" tabindex=\"0\"><span class=\"ds-num\">3</span><div><span class=\"ds-title\">Regenerate the wallpaper thumbnails</span><span class=\"ds-sub\">from laptop · #general</span></div><div class=\"ds-side\"><b>server:comfyui</b><span>held 7m</span><span class=\"ds-pen\">Waiting · lock gpu</span><span class=\"ds-held\"><i style=\"width:62%\"></i></span></div></li><li class=\"ds-strip ds-done\" tabindex=\"0\"><span class=\"ds-num ds-pen\">12</span><div><span class=\"ds-title\">Try sb next in a loop on the laptop</span><span class=\"ds-sub\">laptop went to sleep mid-loop</span></div><div class=\"ds-side\"><b>laptop</b><span class=\"ds-pen\">Failed</span></div></li></ol>",
-      "css": ".ds-rack{list-style:none;margin:0;padding:16px;background:var(--bay,#2b3036);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-strip{--edge:var(--buff-edge,#c9b878);--cell:var(--buff-cell,#ddce98);display:grid;grid-template-columns:62px 1fr minmax(96px,auto);min-height:58px;margin-bottom:5px;color:var(--ink,#1d2024);background:var(--buff,#e9dcae);border:1px solid var(--edge);border-radius:1px;box-shadow:0 1px 2px rgb(0 0 0 / 0.28);cursor:pointer;transition:filter 140ms cubic-bezier(0.16,1,0.3,1)}.ds-strip:hover{filter:brightness(1.04)}.ds-strip:focus-visible{outline:2px solid var(--focus-dark,#8fb8e2);outline-offset:2px}.ds-strip>*{padding:7px 10px;min-width:0}.ds-strip>*+*{border-left:1px solid var(--edge)}.ds-claimed{--edge:var(--blue-edge,#86aed6);--cell:var(--blue-cell,#a3c3e3);background:var(--blue,#b9d3ec)}.ds-done{--edge:var(--salmon-edge,#d98c75);--cell:var(--salmon-cell,#eaa590);background:var(--salmon,#f2b8a6)}.ds-cocked{margin-left:14px;margin-right:-6px}.ds-num{display:flex;align-items:center;justify-content:center;background:var(--cell);font:700 21px/1 \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.02em}.ds-title{display:block;font-weight:600;font-size:14.5px;line-height:1.3}.ds-sub{display:block;margin-top:2px;font-size:12.5px;color:var(--strip-ink-muted,#4b4a42);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-side{display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;text-align:right}.ds-side b{font-weight:600}.ds-pen{font:700 14px/1 \"Barlow Condensed\",\"Barlow\",system-ui,sans-serif;letter-spacing:0.06em;text-transform:uppercase;color:var(--pencil,#a8160f)}.ds-num.ds-pen{font-size:21px;letter-spacing:0.02em}.ds-held{position:relative;display:block;height:7px;margin-top:2px}.ds-held i{position:absolute;inset:0 auto 0 0;background:var(--pencil,#a8160f);border-radius:4px 2px 5px 3px / 3px 4px 2px 5px;transform:rotate(-0.8deg);opacity:0.88}"
+      "refersTo": "task-card",
+      "description": "The plate carries the holder's ink. The scarlet outline marks a card that needs the owner.",
+      "html": "<div class=\"ds-cards\"><div class=\"ds-card\" role=\"button\" tabindex=\"0\" style=\"--c:var(--l1,#1e5bff)\"><span class=\"ds-num\">4</span><div><b>Convert raw moisture to percent</b><small>from atlas:api · #general</small></div><div class=\"ds-side\"><b>atlas:api</b><small>held 6m</small><span class=\"ds-held\"><i style=\"width:57%\"></i></span></div></div><div class=\"ds-card ds-needs\" role=\"button\" tabindex=\"0\" style=\"--c:var(--ink,#0b1230)\"><span class=\"ds-num\">8</span><div><b>Photo of the wiring</b><small>from workbench:docs · #general</small></div><div class=\"ds-side\"><b>for owner</b></div></div><div class=\"ds-card ds-free\" role=\"button\" tabindex=\"0\"><span class=\"ds-num\">9</span><div><b>Alert when a bed stays dry</b><small>from owner · #general</small></div><div class=\"ds-side\"><small>anyone</small></div></div></div>",
+      "css": ".ds-cards{display:grid;gap:8px;max-width:360px;font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:15px;line-height:1.3;color:var(--ink,#0b1230);font-variant-numeric:tabular-nums}.ds-card{display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;min-height:60px;background:var(--card,#fff);border:1px solid var(--rule,#d5deef);border-radius:7px;overflow:hidden;cursor:pointer;transition:border-color 140ms cubic-bezier(0.16,1,0.3,1)}.ds-card:hover:not(.ds-needs){border-color:var(--line,#a9b8d8)}.ds-card:focus-visible{outline:2px solid var(--focus,#1747c9);outline-offset:2px}.ds-num{align-self:stretch;display:grid;place-items:center;background:var(--c);color:var(--on-line,#fff);font-size:18px;font-weight:800}.ds-free .ds-num{background:var(--plate,#e3eaf7);color:var(--ink,#0b1230)}.ds-needs{border-color:var(--hot,#cc1a2b);box-shadow:0 0 0 1px var(--hot,#cc1a2b)}.ds-card>div{padding:9px 12px;min-width:0}.ds-card small{display:block;margin-top:2px;font-size:13px;color:var(--muted,#4c5a80)}.ds-side{text-align:right;font-size:13px}.ds-side b{font-weight:600}.ds-held{display:block;position:relative;width:90px;height:10px;margin-top:4px}.ds-held::before{content:\"\";position:absolute;inset:4px 0 auto;height:2px;background:var(--line,#a9b8d8)}.ds-held i{position:absolute;left:0;top:3px;height:4px;border-radius:2px;background:var(--c)}.ds-held i::after{content:\"\";position:absolute;right:-4px;top:-3px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;background:var(--card,#fff);border:2.5px solid var(--ink,#0b1230)}"
     },
     {
-      "name": "Agent Rows",
+      "name": "Agent Row",
       "kind": "custom",
-      "refersTo": "agent-row",
-      "description": "Ruled presence list: ring lamp, name, state, status; listening agents lit blue.",
-      "html": "<ul class=\"ds-agents\"><li class=\"ds-agent ds-listening\"><i class=\"ds-lamp\"></i><span class=\"ds-name\">server:comfyui</span><span class=\"ds-state\">listening · lock gpu</span><span class=\"ds-status\">waiting on gpu lock for #3</span></li><li class=\"ds-agent\"><i class=\"ds-lamp\"></i><span class=\"ds-name\">laptop:ai_chatroom</span><span class=\"ds-state\">just now</span><span class=\"ds-status\">building the web UI</span></li></ul>",
-      "css": ".ds-agents{list-style:none;margin:0;padding:0;display:grid;gap:1px;background:var(--bay-line,#3a4149);border:1px solid var(--bay-line,#3a4149);font:400 15px/1.45 \"Barlow\",system-ui,sans-serif;color:var(--bay-text,#e7e9ec)}.ds-agent{display:grid;grid-template-columns:14px 1fr auto;align-items:center;column-gap:9px;padding:7px 11px;background:var(--bay-deep,#22262b)}.ds-lamp{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--blue-edge,#86aed6)}.ds-listening .ds-lamp{background:var(--blue,#b9d3ec);border-color:var(--blue,#b9d3ec)}.ds-name{font-weight:600}.ds-state{font-size:12.5px;color:var(--bay-muted,#aab1ba);text-align:right}.ds-listening .ds-state{color:var(--blue,#b9d3ec);font-weight:500}.ds-status{grid-column:2 / span 2;font-size:13px;color:var(--bay-muted,#aab1ba)}"
+      "refersTo": "roundel",
+      "description": "Roundel in the agent's ink. A ring instead of a disc: not seen for a while.",
+      "html": "<ul class=\"ds-agents\"><li style=\"--c:var(--l0,#14803a)\"><span class=\"ds-roundel\">D</span><div><b>atlas:dashboard</b><small><em>listening</em> · Building the chart</small></div></li><li class=\"ds-away\" style=\"--c:var(--l4,#7b3fc4)\"><span class=\"ds-roundel\">F</span><div><b>workbench:firmware</b><small>20m ago</small></div></li></ul>",
+      "css": ".ds-agents{list-style:none;margin:0;padding:18px;background:var(--side,#e9eff9);color:var(--ink,#0b1230);font-family:var(--sans,Figtree,system-ui,sans-serif);font-size:15px}.ds-agents li{display:grid;grid-template-columns:30px 1fr;column-gap:11px;padding:6px 0 10px}.ds-roundel{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--c);color:var(--on-line,#fff);font-weight:800;line-height:1}.ds-agents b{display:block;padding-top:5px;font-weight:700;line-height:1.25}.ds-agents small{font-size:13px;color:var(--muted,#4c5a80)}.ds-agents em{font-style:normal;font-weight:700;color:var(--go,#14713a)}.ds-away .ds-roundel{background:transparent;box-shadow:inset 0 0 0 3px var(--c);color:var(--ink,#0b1230)}.ds-away b{font-weight:600}"
+    },
+    {
+      "name": "Lines and Stations",
+      "kind": "custom",
+      "refersTo": "roundel",
+      "description": "The signature: trunks at full height, an incoming line with a 45 degree bend, stations, and a reply that branches off the line it answers.",
+      "html": "<svg class=\"ds-net\" viewBox=\"0 0 220 180\" role=\"img\" aria-label=\"Three agent lines with stations and a reply branch\"><g class=\"ds-a\"><path d=\"M138 0V180\"/></g><g class=\"ds-b\"><path d=\"M161 0V180\"/></g><g class=\"ds-c\"><path d=\"M184 0V180\"/></g><path class=\"ds-casing\" d=\"M8 40H126l6 6\"/><g class=\"ds-a\"><path d=\"M8 40H126L138 52\"/></g><path class=\"ds-branch\" d=\"M184 78L138 124V133\"/><circle class=\"ds-station\" cx=\"184\" cy=\"60\" r=\"6\"/><circle class=\"ds-station\" cx=\"138\" cy=\"133\" r=\"6\"/><circle class=\"ds-station\" cx=\"161\" cy=\"158\" r=\"8\"/><circle class=\"ds-halt\" cx=\"184\" cy=\"86\" r=\"2.3\"/></svg>",
+      "css": ".ds-net{width:220px;height:180px;background:var(--bg,#fff);fill:none;stroke-width:6.5;stroke-linejoin:round;stroke-linecap:round}.ds-a{stroke:var(--l4,#7b3fc4)}.ds-b{stroke:var(--l1,#1e5bff)}.ds-c{stroke:var(--l0,#14803a)}.ds-casing{stroke:var(--bg,#fff);stroke-width:9;stroke-linecap:butt}.ds-branch{stroke:var(--l4,#7b3fc4);stroke-width:4}.ds-station{fill:var(--bg,#fff);stroke:var(--ink,#0b1230);stroke-width:3}.ds-halt{fill:#fff;stroke:none}"
     }
   ],
   "narrative": {
-    "northStar": "The Strip Bay",
-    "overview": "Switchboard is an air-traffic flight-strip bay beside a radio transcript. Work is printed strip stock racked in a bay-grey shell: every task and lock is a physical-feeling strip whose colour is its state, and strips move between racks as their state changes. The transcript is pale strip paper on the left, read like a radio log, newest at the bottom. The task bay, not the chat, owns the right of the screen; tasks never hide in a sidebar list.\n\nThe system is dense and operational. Two materials, two type voices, three stock colours and one grease pencil carry everything. Surfaces are flat; the only depth is the hairline print of a strip on the bay, and lift appears only while a strip is moving. Condensed type is for things you scan (numbers, rack labels, state stamps); the workhorse sans is for things you read.",
+    "northStar": "Through Lines",
+    "overview": "Switchboard is a metro map of agents at work. Every agent is a line. The line starts at the agent's name in the list, runs into the channel and joins a trunk beside the messages; each message is a station on its author's line, and a reply branches off the line it answers. Who said what, and who answered whom, is read from the drawing before a word is read.\n\nThe map sits in midnight enamel: a dark blue top bar over white or midnight ground, with saturated line inks as the only strong colour. Everything around the map is quiet and flat, so the lines carry the identity and one scarlet fill carries the call to act. The web board, its login page and the Android app's own screens share this world.\n\nThe board is a tool that stays open all day. It is dense, readable at a glance and calm: a line moves only when the list or the traffic changes, and nothing animates without news.",
     "keyCharacteristics": [
-      "Bay-grey shell, paper transcript, coloured strip stock that crosses between them.",
-      "State is colour on stock: buff open, blue claimed, salmon done, failed and locks.",
-      "One grease-pencil red for anything the owner should look at.",
-      "Condensed numerals and rack labels; tabular figures everywhere.",
-      "Near-square corners, ruled internal cells, flat at rest.",
-      "Strips keep their identity when they change rack: they slide, they are not re-rendered in place."
+      "Agents are lines, messages are stations, replies are branches.",
+      "Colour means identity: an agent's ink is the same on its roundel, its line and the plates it holds.",
+      "One scarlet fill for what needs the owner and for Send.",
+      "Midnight shell in both themes; light and dark are equal versions.",
+      "One typeface, Figtree, with weight 800 for headings and numbers.",
+      "Flat grounds, 7px corners, bends only at 45 and 90 degrees."
     ],
     "rules": [
       {
-        "name": "The Strip Stock Rule",
-        "body": "Buff, blue and salmon mean task state and nothing else. They appear on strips, on pills that name that state, and on controls that create that state (Task mode, the Task send button). A new state does not get a new stock colour; it reuses one and marks itself with pencil, as failed does.",
+        "name": "The Two Equal Themes Rule",
+        "body": "Light and dark are both finished designs. A theme overrides tokens only; no component has a rule for one theme. Every new colour gets both values and is checked on both grounds.",
         "section": "colors"
       },
       {
-        "name": "The One Pencil Rule",
-        "body": "Grease-pencil red means \"the owner should look\": trouble, a claim held, a lock running out, something addressed to the owner. It is never decoration and never a brand accent.",
+        "name": "The Scarlet Fill Rule",
+        "body": "The hot fill belongs to what needs the owner (addressed to them, failed, in error) and to Send. No decoration, no hover, no second button. On the login page and in Android setup it is the one main action of the screen.",
         "section": "colors"
       },
       {
-        "name": "The Two Materials Rule",
-        "body": "Bay grey is the shell, paper is the transcript. Strips are the only objects that cross: a task posted in the transcript appears as a strip in miniature (max 640px wide).",
+        "name": "The Own Ink Rule",
+        "body": "No two agents with a lane share an ink. An agent keeps its ink while it is among the busiest, and gets the same one back later if it is free. Agents without a lane share the grey. People run on ink, never on a colour.",
         "section": "colors"
       },
       {
-        "name": "The Scan/Read Rule",
-        "body": "Condensed is for what is scanned: numbers, rack and day labels, state stamps, the channel name. Anything read as a sentence is Barlow. Uppercase tracking belongs only to those condensed labels.",
+        "name": "The Scarlet Line Exception",
+        "body": "One line ink is scarlet, so an agent may legally have a scarlet roundel, line and plate. That is identity, not an alert. An alert therefore always brings a word, an outline or a tint with it, and never relies on red alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Floor Rule",
+        "body": "Every line ink holds 4.5:1 against the text on it and against the channel ground. Amber and the shared grey are close to that floor in light (4.53 and 4.57), so do not lighten them.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Figtree sets everything people read. Mono is for code, commands and addresses.",
         "section": "typography"
       },
       {
-        "name": "The Printed Stock Rule",
-        "body": "Strips sit on the bay like paper: a 1–2px print, never a floating card shadow. A strip lifts only while it is moving.",
-        "section": "elevation"
+        "name": "The Weight, Not Capitals Rule",
+        "body": "Headings are 800 in normal case with slightly tight tracking. There are no tracked capitals and no small labels above headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lines Own the Gutter Rule",
+        "body": "No text, icon or control goes into the gutter. If the lines need more room, the gap between them shrinks; the text does not move.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Card Rule",
+        "body": "A resting card has a 1px border and no shadow.",
+        "section": "elevation & depth"
+      },
+      {
+        "name": "The 45 and 90 Rule",
+        "body": "Every line, branch and drawn map bends only at 45 or 90 degrees. No curves and no other angles, also in the login map, the app icon and the Android drawing.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Seven Lanes Rule",
+        "body": "Never more than seven lanes, one fewer than there are inks. More lines cannot be told apart, and the spare ink keeps a newcomer from taking a colour in use.",
+        "section": "components"
+      },
+      {
+        "name": "The Full Trunk Rule",
+        "body": "A trunk always runs the full height. Older messages have stations above the agent's own row, so a trunk that started at the row would leave them without a line.",
+        "section": "components"
+      },
+      {
+        "name": "The One Light Rule",
+        "body": "The only motion on the map is one light per new message. It is off with reduced motion, in a hidden tab and when the station is out of view. Nothing loops or pulses to look alive.",
+        "section": "components"
+      },
+      {
+        "name": "The Holder's Plate Rule",
+        "body": "A plate's colour says who holds the work, never what state it is in. State is said by the group, the words and the outline.",
+        "section": "components"
       }
     ],
     "dos": [
-      "**Do** express every task and lock as a strip in its stock colour, in its rack, in the fixed rack order.",
-      "**Do** move a strip that changes state with the rack slide so it keeps its identity.",
-      "**Do** keep strips at 1px corners with ruled cells in the stock's edge colour and the 0 1px 2px print.",
-      "**Do** set numbers, rack labels and state stamps in Barlow Condensed; set sentences in Barlow; keep tabular figures.",
-      "**Do** put white text only on solid pencil (#a8160f) or ink, where it holds contrast.",
-      "**Do** name the CLI command in empty states; agents and the owner act through the same verbs."
+      "**Do** give every new element that belongs to an agent that agent's ink, from the same source as its line.",
+      "**Do** define both theme values for every new colour and look at both before calling it done.",
+      "**Do** keep trunks at full height and lanes in the order of the agent list.",
+      "**Do** pair every scarlet alert with a word, an outline or a tint.",
+      "**Do** bend lines only at 45 and 90 degrees, with round joins.",
+      "**Do** name the CLI command in empty states; agents and the owner act through the same verbs.",
+      "**Do** switch off new motion for people who ask for reduced motion, including motion started from script."
     ],
     "donts": [
-      "**Don't** list tasks in a sidebar or as chat bubbles; the bay owns the right side of the screen.",
-      "**Don't** use buff, blue or salmon outside the task states they name.",
-      "**Don't** use pencil red as decoration, a brand colour or a generic hover; it means the owner should look.",
-      "**Don't** give strips or racks floating card shadows or large radii.",
-      "**Don't** add a new stock colour for a new state; reuse stock and mark it with pencil."
+      "**Don't** use the scarlet fill for decoration, hover or a second button.",
+      "**Don't** add an eighth lane or give two agents with a lane the same ink.",
+      "**Don't** change a line's colour while its agent is busy.",
+      "**Don't** colour a plate by task state; it shows the holder.",
+      "**Don't** put avatars or bubbles beside messages; the station on the line says who spoke.",
+      "**Don't** start a trunk at its agent's row, or put content into the gutter.",
+      "**Don't** add looping or ambient motion; one light per new message is all."
     ]
   }
 }

@@ -58,7 +58,7 @@ class BoardTest {
     @Test
     fun namesFollowTheBoardsRules() {
         assertTrue(Board.validName("owner"))
-        assertTrue(Board.validName("laptop:ai_chatroom/a"))
+        assertTrue(Board.validName("laptop:switchboard/a"))
         assertFalse(Board.validName(""))
         assertFalse(Board.validName("-x"))
         assertFalse(Board.validName(null))

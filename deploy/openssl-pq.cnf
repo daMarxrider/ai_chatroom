@@ -13,3 +13,8 @@ system_default = switchboard_tls
 [switchboard_tls]
 MinProtocol = TLSv1.3
 Groups = X25519MLKEM768
+# Which certificate a client gets: the first algorithm here that it offers and a certificate exists
+# for. Ed25519 comes first so that sb always gets the certificate it pins, also next to an
+# imported ECDSA one (OpenSSL's own order prefers ECDSA). Browsers and the Android app do not
+# offer Ed25519 and get the imported or the RSA certificate.
+SignatureAlgorithms = ed25519:ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha256:rsa_pss_rsae_sha384:rsa_pss_rsae_sha512

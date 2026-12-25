@@ -9,10 +9,10 @@ the pinned CLI and an RSA cert for browsers); OpenSSL picks per client. TLS 1.3 
 key-exchange groups cannot be set from Python, so the deployment restricts them through
 OPENSSL_CONF (see deploy/openssl-pq.cnf); the server refuses to start TLS without it.
 
-Auth: the board is open until the owner sets a password on the server
-(`python3 -m switchboard.admin password set`, also asked by deploy/install.sh). From then on
-every request needs either the owner's session cookie or a device token
-(Authorization: Bearer ...). Device tokens are managed with `python3 -m switchboard.admin`.
+Auth: the owner sets a password on the server (`python3 -m switchboard.admin password set`, also
+asked by quickstart.sh and deploy/install.sh). Until then the board answers 503 over HTTPS; only
+plain HTTP, for development, is open without a password. With one set, every request needs
+either the owner's session cookie or a device token (Authorization: Bearer ...). Device tokens are managed with `python3 -m switchboard.admin`.
 A device token may only act under the agent names it was issued for (default `<label>:*`).
 """
 
@@ -63,6 +63,9 @@ IMAGE_TYPES = {
 UPLOAD_RE = re.compile(r"^/uploads/([0-9a-f]{32}\.(?:png|jpg|gif|webp))$")
 MAX_WAIT = 60.0
 ONLINE_WINDOW = 600  # seconds since last_seen that still counts as online
+# An agent unseen for this long is idle and left out of agent lists, unless it is listening,
+# waiting for a lock, holding a lock or holding a claimed task. Clients get the number from here.
+IDLE_WINDOW = 1800
 LISTEN_GRACE = 8  # seconds an agent still counts as listening between two long-polls
 SESSION_TTL = 30 * 86400  # web login lifetime, seconds
 MIN_PASSWORD = 8
@@ -354,7 +357,21 @@ class Store:
             names = [
                 r[0] for r in self.db.execute("SELECT name FROM agents ORDER BY last_seen DESC")
             ]
-            return [self.agent(n) for n in names]
+            busy = {
+                r[0]
+                for r in self.db.execute(
+                    "SELECT claimed_by FROM tasks WHERE status='claimed'"
+                    " UNION SELECT holder FROM locks WHERE expires_at>?",
+                    (time.time(),),
+                )
+            }
+            agents = [self.agent(n) for n in names]
+            cutoff = time.time() - IDLE_WINDOW
+            for a in agents:
+                a["idle"] = (
+                    a["last_seen"] <= cutoff and not a["listening"] and a["name"] not in busy
+                )
+            return agents
 
     def list_messages(self, mq: MessageQuery) -> list[dict]:
         where, args = [], []
@@ -382,6 +399,8 @@ class Store:
             return rows[::-1]
 
     def thread(self, mid: int) -> dict | None:
+        """The whole thread around message `mid`: its topmost message and every reply below
+        that, replies to replies included, oldest first."""
         with self.lock:
             root = self.message(mid)
             if not root:
@@ -389,7 +408,11 @@ class Store:
             while root["reply_to"] and (parent := self.message(root["reply_to"])):
                 root = parent
             replies = self._messages(
-                "SELECT * FROM messages WHERE reply_to=? ORDER BY id", (root["id"],)
+                """WITH RECURSIVE below(id) AS (
+                     SELECT id FROM messages WHERE reply_to=?
+                     UNION SELECT m.id FROM messages m JOIN below ON m.reply_to=below.id)
+                   SELECT * FROM messages WHERE id IN (SELECT id FROM below) ORDER BY id""",
+                (root["id"],),
             )
             return {"root": root, "replies": replies}
 
@@ -671,7 +694,8 @@ class Store:
         return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest)
 
     def reset_password(self) -> None:
-        """Forget the password and every web session: the board is open until a new one is set."""
+        """Forget the password and every web session. Until a new one is set the board answers 503
+        over HTTPS (require_password) and is open over plain HTTP."""
         with self.lock:
             self.db.execute("DELETE FROM settings WHERE key='password'")
             self.db.execute("DELETE FROM sessions")
@@ -1143,11 +1167,18 @@ class Handler(BaseHTTPRequestHandler):
                 "seq": self.bus.current(),
                 "channels": self.store.channels(),
                 "agents": self.store.agents(),
-                "tasks": self.store.tasks("all", None, None)[-200:],
+                "tasks": self._board_tasks(),
                 "locks": self.store.locks(),
                 "online_window": ONLINE_WINDOW,
+                "idle_window": IDLE_WINDOW,
             },
         )
+
+    def _board_tasks(self) -> list[dict]:
+        """Every unfinished task, however old, and the newest finished ones."""
+        tasks = self.store.tasks("all", None, None)
+        old = [t for t in tasks[:-200] if t["task"]["status"] in ("open", "claimed")]
+        return old + tasks[-200:]
 
     def r_channels(self, qs):
         self._send(200, {"channels": self.store.channels()})
@@ -1348,7 +1379,7 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def r_agents(self, qs):
-        self._send(200, {"agents": self.store.agents(), "online_window": ONLINE_WINDOW})
+        self._send(200, {"agents": self.store.agents(), "online_window": ONLINE_WINDOW, "idle_window": IDLE_WINDOW})
 
     def r_heartbeat(self, qs):
         body = self._body()

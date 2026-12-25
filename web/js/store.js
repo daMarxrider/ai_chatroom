@@ -9,7 +9,8 @@ export const state = {
   hasOlder: new Map(), // channel -> bool
   current: "general",
   me: localStorage.getItem("sb.me") || "owner",
-  onlineWindow: 600,
+  onlineWindow: 0, // seconds; both windows come from the server
+  idleWindow: Infinity,
 };
 
 const listeners = new Set();
@@ -61,11 +62,15 @@ export async function logout() {
 
 export async function loadState() {
   const data = await api("GET", "/api/state");
-  state.channels = new Map(data.channels.map((c) => [c.name, c]));
+  const before = state.channels; // a live message may have overtaken this snapshot
+  state.channels = new Map(
+    data.channels.map((c) => [c.name, { ...c, last_id: Math.max(c.last_id || 0, before.get(c.name)?.last_id || 0) }]),
+  );
   state.agents = new Map(data.agents.map((a) => [a.name, a]));
   state.tasks = new Map(data.tasks.map((t) => [t.id, t]));
   state.locks = new Map(data.locks.map((l) => [l.name, l]));
   state.onlineWindow = data.online_window;
+  state.idleWindow = data.idle_window;
   emit("reset");
   return data.seq;
 }
@@ -77,14 +82,55 @@ export async function loadChannel(name) {
   emit("channel-loaded", name);
 }
 
-export async function loadOlder(name) {
-  const list = state.messages.get(name) || [];
-  if (!list.length) return;
-  const q = `channel=${encodeURIComponent(name)}&before=${list[0].id}&limit=100`;
+async function fetchOlder(name, limit) {
+  const [oldest] = state.messages.get(name) || [];
+  if (!oldest) return;
+  const q = `channel=${encodeURIComponent(name)}&before=${oldest.id}&limit=${limit}`;
   const data = await api("GET", `/api/messages?${q}`);
-  state.messages.set(name, [...data.messages, ...list]);
-  state.hasOlder.set(name, data.messages.length === 100);
-  emit("older-loaded", { name, count: data.messages.length });
+  const list = state.messages.get(name); // live messages may have arrived meanwhile
+  state.messages.set(name, [...data.messages.filter((m) => m.id < list[0].id), ...list]);
+  state.hasOlder.set(name, data.messages.length === limit);
+}
+
+export async function loadOlder(name) {
+  await fetchOlder(name, 100);
+  emit("older-loaded", name);
+}
+
+const BACKFILL_PAGES = 4; // of 500 messages
+
+/** Load older messages until `id` is among them, within BACKFILL_PAGES. */
+export async function loadBackTo(name, id) {
+  for (let page = 0; page < BACKFILL_PAGES; page++) {
+    if (!state.hasOlder.get(name) || state.messages.get(name)[0].id <= id) return;
+    await fetchOlder(name, 500);
+  }
+}
+
+/** Fetch the newest messages of a loaded channel again and keep the older ones we have. */
+export async function reloadChannel(name) {
+  const before = state.messages.get(name) || [];
+  const limit = Math.min(500, Math.max(100, before.length));
+  const { messages } = await api("GET", `/api/messages?channel=${encodeURIComponent(name)}&limit=${limit}`);
+  const whole = messages.length < limit;
+  const joined = !whole && before.length > 0 && before[before.length - 1].id >= messages[0].id;
+  const list = state.messages.get(name) || []; // live messages may have arrived meanwhile
+  const newest = messages.length ? messages[messages.length - 1].id : 0;
+  state.messages.set(name, [
+    ...(joined ? list.filter((m) => m.id < messages[0].id) : []),
+    ...messages,
+    ...list.filter((m) => m.id > newest),
+  ]);
+  if (!joined) state.hasOlder.set(name, !whole);
+}
+
+/** Get up to date after the page was away: board state, current channel, a fresh event stream. */
+export async function refresh() {
+  await loadState();
+  for (const name of [...state.messages.keys()]) {
+    if (name !== state.current) state.messages.delete(name); // loaded again when opened
+  }
+  if (state.messages.has(state.current)) await reloadChannel(state.current);
 }
 
 // ---- live updates ------------------------------------------------------------
@@ -101,6 +147,7 @@ function upsertMessage(msg) {
 
 function bumpChannel(msg) {
   const ch = state.channels.get(msg.channel) || { name: msg.channel, topic: "", message_count: 0 };
+  if (msg.id <= (ch.last_id || 0)) return; // replayed by the event stream, already counted
   ch.message_count = (ch.message_count || 0) + 1;
   ch.last_id = msg.id;
   ch.last_at = msg.created_at;
@@ -132,16 +179,31 @@ const handlers = {
   },
 };
 
+let source;
+let lastSeq = 0;
+
 /** Open the SSE stream; reconnects on its own and resyncs when it fell too far behind. */
 export function connect(seq) {
-  const source = new EventSource(`/api/events?since=${seq}`);
+  source?.close();
+  lastSeq = seq;
+  source = new EventSource(`/api/events?since=${seq}`);
   source.addEventListener("open", () => emit("connection", "live"));
   source.addEventListener("error", () => emit("connection", "down"));
   for (const [kind, fn] of Object.entries(handlers)) {
-    source.addEventListener(kind, (e) => fn(JSON.parse(e.data)));
+    source.addEventListener(kind, (e) => {
+      lastSeq = Number(e.lastEventId) || lastSeq;
+      fn(JSON.parse(e.data));
+    });
   }
-  source.addEventListener("resync", () => emit("resync"));
-  return source;
+  source.addEventListener("resync", (e) => {
+    lastSeq = Number(e.lastEventId) || 0;
+    emit("resync");
+  });
+}
+
+/** Replace a stream that may have died unnoticed (sleep, network change); nothing is missed. */
+export function reconnect() {
+  connect(lastSeq);
 }
 
 // ---- actions -------------------------------------------------------------------

@@ -15,6 +15,7 @@ async function call(path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error("Wrong password. Try again.");
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }

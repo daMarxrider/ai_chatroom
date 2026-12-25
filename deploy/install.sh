@@ -1,15 +1,39 @@
 #!/bin/sh
 # Install or update the Switchboard system service. Safe to re-run after every `git pull`.
 # Run on the server from the repo:   sudo deploy/install.sh
-#   --password   pick a new board password even if one is set (logs out every browser)
+#   --password              pick a new board password even if one is set (logs out every browser)
+#   --cert FILE --key FILE  your own certificate (PEM, with its chain) for browsers and the app
+#   --address NAME          the IP or name clients use, if not this machine's LAN address
 #
 # It makes sure the service has what it needs, in this order, and only then restarts it:
 #   1. a CPython built against OpenSSL >= 3.5 (uv-managed, for the post-quantum key exchange)
-#   2. the self-signed TLS certificates in data/tls (created once, never replaced)
+#   2. the TLS certificates in data/tls: self-signed ones, created once and never replaced, and
+#      with --cert your own one in place of the self-signed one for browsers
 #   3. a board password (asked for on the terminal if none is set yet), so the board is never
 #      open after a restart
 #   4. the systemd unit and the sudoers rule for restarting it
 set -eu
+usage() { sed -n '3,6s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+new_password=0 cert='' key='' address=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --password) new_password=1 ;;
+        --cert|--key|--address)
+            [ $# -ge 2 ] && [ -n "$2" ] || usage
+            case "$1" in --cert) cert=$2 ;; --key) key=$2 ;; *) address=$2 ;; esac
+            shift ;;
+        *) echo "unknown option: $1" >&2; usage ;;
+    esac
+    shift
+done
+if [ -n "$cert$key" ]; then
+    [ -n "$cert" ] && [ -n "$key" ] || { echo "--cert and --key belong together" >&2; exit 2; }
+    for f in "$cert" "$key"; do
+        [ -r "$f" ] && [ ! -d "$f" ] || { echo "cannot read $f" >&2; exit 1; }
+    done
+    cert=$(realpath "$cert") key=$(realpath "$key")  # the paths are relative to the caller's directory
+fi
+
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
 # The service runs as the owner of the repo checkout (override: SB_USER=name).
@@ -20,14 +44,6 @@ if [ "$SB_USER" = root ]; then
 fi
 HOME_DIR=$(getent passwd "$SB_USER" | cut -d: -f6)
 as_user() { sudo -u "$SB_USER" -H "$@"; }
-
-new_password=0
-for arg in "$@"; do
-    case "$arg" in
-        --password) new_password=1 ;;
-        *) echo "unknown option: $arg" >&2; exit 2 ;;
-    esac
-done
 
 # data/ holds the database, uploads and TLS keys: a real directory, only for the service user.
 if [ -L data ]; then
@@ -46,9 +62,21 @@ fi
 as_user "$PY" -c 'import ssl, sys; v = ssl.OPENSSL_VERSION_INFO; sys.exit(0 if v >= (3, 5) else f"{ssl.OPENSSL_VERSION}: need OpenSSL 3.5+")'
 
 # 2. TLS certificates
-if [ ! -f data/tls/ed25519.crt ] || [ ! -f data/tls/ed25519.key ] \
-    || [ ! -f data/tls/rsa.crt ] || [ ! -f data/tls/rsa.key ]; then
-    as_user "$PY" -m switchboard.admin tls init data/tls
+have() { [ -f "data/tls/$1.crt" ] && [ -f "data/tls/$1.key" ]; }
+if [ -n "$cert" ]; then  # over stdin, so the service user need not be able to read the files
+    { cat "$cert"; echo; cat "$key"; } \
+        | as_user "$PY" -m switchboard.admin tls import data/tls ${address:+--address "$address"}
+elif [ -n "$address" ]; then
+    as_user "$PY" -m switchboard.admin tls check data/tls --address "$address"
+fi
+if ! have ed25519 || { ! have own && ! have rsa; }; then
+    case "$address" in
+        '') san='' ;;
+        *:*) san=IP:$address ;;
+        *[!0-9.]*) san=DNS:$address ;;
+        *) san=IP:$address ;;
+    esac
+    as_user "$PY" -m switchboard.admin tls init data/tls ${san:+--san "$san"}
 fi
 
 # 3. Board password
@@ -120,7 +148,8 @@ fi
 echo "Key exchange check passed: plain X25519 is refused."
 
 echo
-echo "Certificate fingerprints (check these when a browser or client asks):"
-for c in data/tls/rsa.crt data/tls/ed25519.crt; do
-    printf '%s  ' "$c"; openssl x509 -in "$c" -noout -fingerprint -sha256
-done
+echo "Certificate fingerprints (check these when a browser or the Android app asks):"
+as_user "$PY" -m switchboard.admin tls fingerprint data/tls
+echo
+echo "To set up a machine with agents, run this on it:"
+echo "  ssh $SB_USER@$(uname -n) $REPO/connect \"\$(uname -n)\" | sh"

@@ -30,7 +30,7 @@ class SettingsActivity : Activity() {
             return
         }
         setContentView(R.layout.activity_settings)
-        findViewById<View>(R.id.root).padForSystemBars()
+        findViewById<View>(R.id.root).padForSystemBars(bar = findViewById(R.id.bar), body = findViewById(R.id.body))
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.change).setOnClickListener {
             startActivity(Intent(this, SetupActivity::class.java))

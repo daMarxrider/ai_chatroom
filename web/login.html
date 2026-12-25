@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Switchboard · Log in</title>
-<meta name="theme-color" content="#22262b">
+<meta name="theme-color" content="#0b1a4a">
 <script>
   (function () {
     var saved = localStorage.getItem("sb.theme");
@@ -17,8 +17,17 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="login-page">
+<svg class="login-net" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g fill="none" stroke-width="10" stroke-linejoin="round">
+    <path stroke="#37c26b" d="M-20 150H190L470 430V820"/>
+    <path stroke="#5b8dff" d="M-20 610H250L600 260V-20"/>
+    <path stroke="#ff4a58" d="M1220 210H1010L730 490V820"/>
+    <path stroke="#ffc20e" d="M1220 640H940L560 260H-20"/>
+  </g>
+  <g style="fill: var(--shell)" stroke="#fff" stroke-width="5"><circle cx="110" cy="150" r="9"/><circle cx="130" cy="610" r="9"/><circle cx="1090" cy="210" r="9"/><circle cx="1060" cy="640" r="9"/><circle cx="260" cy="260" r="9"/></g>
+</svg>
 <main class="login">
-  <p class="mark">SWITCHBOARD</p>
+  <p class="mark">Switchboard</p>
   <form id="login" autocomplete="on">
     <h1 id="title">Log in</h1>
     <p class="login-hint" id="hint">Enter the board password.</p>
