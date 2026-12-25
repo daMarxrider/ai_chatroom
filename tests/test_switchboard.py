@@ -1105,6 +1105,300 @@ class TLSTest(unittest.TestCase):
         self.assertEqual((self.certs / "ed25519.crt").read_bytes(), old_ed)
 
 
+class OwnCertCase(unittest.TestCase):
+    """Certificates made for these tests: a CA and leaves for 127.0.0.1 and board.example."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.shared = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.shared.cleanup)
+        cls.made = Path(cls.shared.name)
+        cls.ca = cls.make("ca", ["rsa:2048"], "DNS:ca.example")[0]
+        cls.rsa = cls.make("rsa", ["rsa:2048"], signed=True)
+        cls.ecdsa = cls.make("ecdsa", ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"], signed=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            admin.main(["tls", "init", str(cls.made / "generated"), "--san", "IP:127.0.0.1"])
+
+    @classmethod
+    def make(cls, name, newkey, san="IP:127.0.0.1,DNS:board.example", signed=False, extra=()):
+        """(certificate, key) as PEM text."""
+        crt, key = cls.made / f"{name}.crt", cls.made / f"{name}.key"
+        by = ["-CA", str(cls.made / "ca.crt"), "-CAkey", str(cls.made / "ca.key")] if signed else []
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", *newkey, "-nodes", "-subj", f"/CN={name}", *by,
+             *(["-addext", f"subjectAltName={san}"] if san else []), *extra,
+             "-keyout", str(key), "-out", str(crt)],
+            check=True, capture_output=True,
+        )
+        return crt.read_text(), key.read_text()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.certs = Path(self.tmp.name) / "tls"
+        shutil.copytree(self.made / "generated", self.certs)
+
+    def admin(self, *argv, stdin=""):
+        """Run switchboard.admin; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                unittest.mock.patch("sys.stdin", io.StringIO(stdin)):
+            code = admin.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def load(self, pem, *argv):
+        argv = argv or ("--address", "127.0.0.1")
+        return self.admin("tls", "import", str(self.certs), *argv, stdin=pem)
+
+    def files(self):
+        return {str(f.relative_to(self.certs)): f.read_bytes() for f in self.certs.rglob("*") if f.is_file()}
+
+
+class ImportCertTest(OwnCertCase):
+    def test_import_takes_the_place_of_the_rsa_cert_and_moves_it_aside(self):
+        before = self.files()
+        crt, key = self.rsa
+        code, _, err = self.load(crt + self.ca + key, "--address", "board.example")
+        self.assertEqual(code, 0, err)
+        after = self.files()
+        self.assertEqual(after["own.crt"].decode(), crt + self.ca)
+        self.assertEqual((self.certs / "own.key").stat().st_mode & 0o077, 0)
+        self.assertEqual(after["ed25519.crt"], before["ed25519.crt"])
+        self.assertEqual(after["ed25519.key"], before["ed25519.key"])
+        self.assertNotIn("rsa.crt", after)
+        kept = {name.rsplit("/", 1)[1]: data for name, data in after.items() if name.startswith("replaced/")}
+        self.assertEqual(kept, {"rsa.crt": before["rsa.crt"], "rsa.key": before["rsa.key"]})
+        # a later start must not bring the generated one back
+        self.assertEqual(self.admin("tls", "init", str(self.certs))[0], 1)
+        self.assertFalse((self.certs / "rsa.crt").exists())
+
+    def test_renewal_keeps_every_earlier_cert_and_a_repeat_changes_nothing(self):
+        self.assertEqual(self.load("".join(self.rsa))[0], 0)
+        self.assertEqual(self.load("".join(self.ecdsa))[0], 0)
+        self.assertEqual(len(list((self.certs / "replaced").glob("*/*.key"))), 2)
+        before = self.files()
+        code, out, _ = self.load("".join(self.ecdsa))
+        self.assertEqual((code, self.files()), (0, before))
+        self.assertIn("already in use", out)
+
+    def test_the_leaf_goes_first_whatever_the_order(self):
+        crt, key = self.ecdsa
+        self.assertEqual(self.load(key + self.ca + crt)[0], 0)
+        self.assertEqual((self.certs / "own.crt").read_text(), crt + self.ca)
+        expected = subprocess.run(
+            ["openssl", "x509", "-noout", "-fingerprint", "-sha256"], input=crt,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip().split("=", 1)[1]
+        self.assertIn(expected, self.admin("tls", "fingerprint", str(self.certs))[1])
+
+    def test_unusable_certs_are_refused_and_change_nothing(self):
+        rsa, ecdsa = self.rsa, self.ecdsa
+        locked = subprocess.run(
+            ["openssl", "pkey", "-aes256", "-passout", "pass:secret"], input=rsa[1],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        past = ("-not_before", "20200101000000Z", "-not_after", "20200201000000Z")
+        future = ("-not_before", "20900101000000Z", "-not_after", "20910101000000Z")
+        p256 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"]
+        cases = {
+            "does not belong": (rsa[0] + ecdsa[1], ()),
+            "expired on": ("".join(self.make("past", p256, extra=past)), ()),
+            "not valid before": ("".join(self.make("future", p256, extra=future)), ()),
+            "passphrase": (rsa[0] + locked, ()),
+            "does not cover board.lan": ("".join(rsa), ("--address", "board.lan")),
+            "no subjectAltName": ("".join(self.make("nameless", p256, san=None)), ()),
+            "expected one PEM private key, found 0": (rsa[0], ()),
+            "no PEM certificate": (rsa[1], ()),
+            "browsers need": ("".join(self.make("ed", ["ed25519"])), ()),
+            "does not accept": ("".join(self.make("weak", ["rsa:1024"])), ()),
+        }
+        before = self.files()
+        for message, (pem, argv) in cases.items():
+            with self.subTest(message):
+                code, _, err = self.load(pem, *argv)
+                self.assertEqual(code, 1)
+                self.assertIn(message, err)
+                self.assertEqual(self.files(), before)
+
+    def test_names_are_compared_as_a_browser_does(self):
+        for name, address, expected in (
+            ("192.168.1.10", "192.168.1.10", True),
+            ("192.168.1.10", "192.168.1.1", False),
+            ("*.example.com", "board.example.com", True),
+            ("*.example.com", "a.board.example.com", False),
+            ("*.example.com", "example.com", False),
+            ("Board.LAN", "board.lan", True),
+            ("FE80:0:0:0:0:0:0:1", "fe80::1", True),
+        ):
+            self.assertEqual(admin.same_address(name, address), expected, (name, address))
+
+    def test_without_an_address_the_own_cert_must_cover_one_sb_uses(self):
+        for san, expected in (("DNS:board.lan,IP:127.0.0.1", 1), ("DNS:board.lan,DNS:board.example", 0)):
+            self.admin("tls", "init", str(self.certs), "--replace", "--san", san)
+            code, _, err = self.admin("tls", "import", str(self.certs), stdin="".join(self.rsa))
+            self.assertEqual(code, expected, err)
+
+    def test_check_tells_whether_the_board_can_move_to_an_address(self):
+        check = ("tls", "check", str(self.certs), "--address")
+        self.assertEqual(self.admin(*check, "127.0.0.1")[0], 0)
+        code, _, err = self.admin(*check, "10.0.0.9")
+        self.assertEqual(code, 1)
+        self.assertIn("is for 127.0.0.1, not 10.0.0.9", err)
+        self.assertEqual(self.admin("tls", "check", str(self.certs / "none"), "--address", "10.0.0.9")[0], 0)
+
+    def test_replace_makes_new_certs_and_keeps_the_old_ones(self):
+        old = self.files()
+        self.assertEqual(
+            self.admin("tls", "init", str(self.certs), "--replace", "--san", "IP:10.0.0.9")[0], 0)
+        self.assertNotEqual(self.files()["ed25519.crt"], old["ed25519.crt"])
+        self.assertEqual(admin.cert_names((self.certs / "rsa.crt").read_text()), ["10.0.0.9"])
+        self.assertEqual(len(list((self.certs / "replaced").glob("*/*"))), 4)
+        # and it is the way back from an imported one
+        self.assertEqual(self.load("".join(self.rsa))[0], 0)
+        self.admin("tls", "init", str(self.certs), "--replace", "--san", "IP:10.0.0.9")
+        self.assertFalse((self.certs / "own.crt").exists())
+        self.assertTrue((self.certs / "rsa.crt").exists())
+
+    def test_sb_gets_its_pinned_cert_next_to_an_own_ecdsa_or_rsa_one(self):
+        """Under the deployed OpenSSL config: by its default OpenSSL would hand sb the ECDSA cert."""
+        for kind, algorithm in (("ecdsa", "ecdsa_secp256r1_sha256"), ("rsa", "rsa_pss_rsae_sha256")):
+            with self.subTest(kind):
+                self.assertEqual(self.load("".join(getattr(self, kind)) + self.ca)[0], 0)
+                port = self.start_server()
+                with unittest.mock.patch.object(sb, "PIN_FILE", self.certs / "ed25519.crt"):
+                    health = sb.Client(f"https://127.0.0.1:{port}", "t:x", None).call("GET", "/api/health")
+                self.assertTrue(health["ok"])
+                # what Chromium and the Android app offer: no Ed25519
+                browser = subprocess.run(
+                    ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-brief", "-sigalgs",
+                     "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:ecdsa_secp384r1_sha384",
+                     "-CAfile", str(self.made / "ca.crt"), "-verify_ip", "127.0.0.1"],
+                    input=b"", capture_output=True, timeout=20,
+                ).stderr.decode()
+                self.assertIn(algorithm, browser)
+                self.assertIn("Verification: OK", browser)
+
+    def start_server(self):
+        """A board on a free port in its own process, as OPENSSL_CONF is read only once."""
+        script = (
+            "import sys; from switchboard import server;"
+            "h = server.make_server('127.0.0.1', 0, sys.argv[1], server.tls_context(sys.argv[2]));"
+            "print(h.server_address[1], flush=True); h.serve_forever()"
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, str(Path(self.tmp.name) / "pq.db"), str(self.certs)], cwd=ROOT,
+            env={**os.environ, "OPENSSL_CONF": str(ROOT / "deploy" / "openssl-pq.cnf")},
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        return int(proc.stdout.readline())
+
+
+class ClientInstallerTest(OwnCertCase):
+    """`switchboard.admin client`, which ./connect runs, and the script it prints."""
+
+    def setUp(self):
+        super().setUp()
+        db = str(Path(self.tmp.name) / "t.db")
+        self.httpd = make_server("127.0.0.1", 0, db, server.tls_context(str(self.certs)), True)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.store = self.httpd.RequestHandlerClass.store
+        self.store.set_password("correct horse")
+        env = {"SB_DB": db, "SB_TLS_DIR": str(self.certs), "SB_SAN": ""}
+        for patch in (unittest.mock.patch.dict(os.environ, env),
+                      unittest.mock.patch.object(admin, "PORT", self.httpd.server_address[1])):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.home = Path(self.tmp.name) / "it's home"
+        self.home.mkdir()
+        self.config = self.home / ".config" / "switchboard"
+
+    def connect(self, *argv):
+        # 127.0.0.1 is all the test certificate names; without --address it is no use to others
+        code, script, err = self.admin("client", "--address", "127.0.0.1", *argv)
+        self.assertEqual(code, 0, err)
+        return script
+
+    def install(self, script, **env):
+        return subprocess.run(["sh"], input=script, capture_output=True, text=True, timeout=60,
+                              cwd=self.home, env={"PATH": os.environ["PATH"], "HOME": str(self.home), **env})
+
+    def test_install_then_update_keeps_the_token(self):
+        done = self.install(self.connect("desk.lan"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("logged in as token:desk", done.stdout)
+        self.assertIn("not on your PATH", done.stderr)
+        token = (self.config / "token").read_text()
+        self.assertEqual((self.config / "token").stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(token.strip(), done.stdout + done.stderr)
+
+        (self.config / "server.pem").write_text("outdated")
+        again = self.connect("desk")
+        self.assertNotIn("sbt_", again)
+        done = self.install(again, PATH=f"{self.home}/.local/bin:{os.environ['PATH']}")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("PATH", done.stderr)
+        self.assertEqual((self.config / "token").read_text(), token)
+        # the wrapper acts as the name the token is for, whatever this machine is called
+        posted = subprocess.run([str(self.home / ".local/bin/sb"), "post", "hello"], cwd=self.home,
+                                env={"PATH": os.environ["PATH"], "HOME": str(self.home)},
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(posted.returncode, 0, posted.stderr)
+
+    def test_a_lost_token_is_explained_and_can_be_replaced(self):
+        self.store.add_token("desk", ["desk:*", "ci-*"])
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("connect --new-token desk | sh", done.stderr)
+        done = self.install(self.connect("--new-token", "desk"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([t["agents"] for t in self.store.tokens()], [["desk:*", "ci-*"]])
+
+    def test_a_token_the_board_no_longer_accepts_is_explained(self):
+        self.install(self.connect("desk"))
+        self.store.revoke_token("desk")
+        self.store.add_token("desk")
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--new-token desk", done.stderr)
+
+    def test_a_truncated_script_does_nothing(self):
+        script = self.connect("desk")
+        body = script.rstrip("\n")
+        cuts = [len(body) * i // 12 for i in range(1, 12)] + [len(body) - len("switchboard_setup"), len(body) - 3]
+        for cut in cuts:
+            self.install(script[:cut])
+            self.assertEqual(list(self.home.iterdir()), [], f"cut at {cut} of {len(script)}")
+
+    def test_another_program_called_sb_is_left_alone(self):
+        other = self.home / ".local" / "bin" / "sb"
+        other.parent.mkdir(parents=True)
+        other.write_text("#!/bin/sh\necho something else\n")
+        done = self.install(self.connect("desk"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("some other program", done.stderr)
+        self.assertIn("something else", other.read_text())
+
+    def test_bad_machine_names_and_addresses_create_no_token(self):
+        for argv in (["a b"], ["x;reboot"], ["$(id)"], [""], ["desk:x"], ["--address", "10.0.0.9", "desk"], ["desk"]):
+            with self.subTest(argv):  # the last one: a certificate for 127.0.0.1 only and no address given
+                self.assertEqual(self.admin("client", *argv)[0], 1)
+        self.assertEqual(self.store.tokens(), [])
+
+    def test_address_is_the_saved_one_if_the_pinned_cert_covers_it(self):
+        pem = self.make("names", ["ed25519"], san="DNS:localhost,IP:10.0.0.5,DNS:board.lan")[0]
+        for san, given, expected in (
+            ("", None, "10.0.0.5"), ("DNS:board.lan", None, "board.lan"),
+            ("DNS:board.example.com", None, "10.0.0.5"), ("", "board.lan", "board.lan"),
+        ):
+            with unittest.mock.patch.dict(os.environ, {"SB_SAN": san}):
+                self.assertEqual(admin.client_address(pem, given), expected)
+
+
 class BoardUrlTest(unittest.TestCase):
     """sb has no built-in board address: --url, $SB_URL, then the url file from setup."""
 

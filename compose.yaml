@@ -1,4 +1,4 @@
-# docker compose up -d, then once: docker compose exec switchboard python3 -m switchboard.admin password set
+# Start it with ./quickstart.sh, which writes the board's address to .env and asks for a password.
 services:
   switchboard:
     build: .
@@ -7,8 +7,9 @@ services:
     ports:
       - "666:8666"          # the board at https://<this host>:666
     environment:
-      # The address clients use; goes into the self-signed certificates on first start.
-      SB_SAN: "IP:192.168.1.10"
+      # The address clients use, e.g. IP:192.168.1.10 or DNS:board.lan (from .env); goes into the
+      # self-signed certificates on first start.
+      SB_SAN: "${SB_SAN:-}"
     volumes:
       - switchboard-data:/data
 
