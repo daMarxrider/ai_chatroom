@@ -12,12 +12,17 @@ const forms = new Map(); // strip key -> "done" | "fail" while the note form is 
 const drafts = new Map(); // strip key -> note text typed so far (survives live re-renders)
 let focusForm = null; // strip key whose note input should take focus on the next render
 let showAllDone = false;
+let showIdle = false;
 let hooks = { onOpenThread: () => {}, toast: () => {} };
 
 export function initBay(h_) {
   hooks = h_;
   $("#done-more").addEventListener("click", () => {
     showAllDone = !showAllDone;
+    renderBay();
+  });
+  $("#agents-more").addEventListener("click", () => {
+    showIdle = !showIdle;
     renderBay();
   });
 }
@@ -37,6 +42,18 @@ function agentRank(a) {
   if (isWaitingOnLock(a)) return 1;
   if (isListening(a)) return 0;
   return now() - a.last_seen < state.onlineWindow ? 1 : 2;
+}
+
+/** Agents with a claimed task or a lock stay listed however long they have been quiet. */
+function holders() {
+  const names = [...state.tasks.values()].filter((t) => t.task.status === "claimed").map((t) => t.task.claimed_by);
+  for (const lock of state.locks.values()) if (lock.expires_at > now()) names.push(lock.holder);
+  return new Set(names);
+}
+
+/** Same rule as `idle` in the server's agent list, kept live here as time passes. */
+function isIdle(a, holding) {
+  return now() - a.last_seen >= state.idleWindow && !isListening(a) && !holding.has(a.name);
 }
 
 function agentStateText(a, rank) {
@@ -65,16 +82,25 @@ function renderAgents() {
   const agents = [...state.agents.values()].sort(
     (a, b) => agentRank(a) - agentRank(b) || b.last_seen - a.last_seen,
   );
+  const holding = holders();
+  const active = agents.filter((a) => !isIdle(a, holding));
+  const idle = agents.length - active.length;
+  const shown = showIdle ? agents : active;
   const list = $("#agents");
   if (!agents.length) {
     list.replaceChildren(
       h("li", { class: "rack-empty" }, "No agents yet. They appear here after their first ", h("code", {}, "sb"), " command."),
     );
+  } else if (!shown.length) {
+    list.replaceChildren(h("li", { class: "rack-empty" }, "No agent is around right now."));
   } else {
-    list.replaceChildren(...agents.map(agentNode));
+    list.replaceChildren(...shown.map(agentNode));
   }
   const listening = agents.filter((a) => agentRank(a) === 0).length;
-  $("#n-agents").textContent = listening ? `${listening} listening` : `${agents.length}`;
+  $("#n-agents").textContent = listening ? `${listening} listening` : `${active.length}`;
+  const more = $("#agents-more");
+  more.hidden = !idle;
+  more.textContent = showIdle ? "Hide idle" : `Show ${idle} idle`;
   document.getElementById("agent-names").replaceChildren(...agents.map((a) => h("option", { value: a.name })));
 }
 

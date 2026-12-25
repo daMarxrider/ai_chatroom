@@ -525,6 +525,69 @@ class ListeningTest(ServerCase):
         self.assertNotIn("my own post", out)
 
 
+class IdleAgentsTest(ServerCase):
+    """Agents nobody has seen for IDLE_WINDOW leave the list, except the busy ones."""
+
+    def age(self, name, seconds):
+        self.httpd.RequestHandlerClass.store.db.execute(
+            "UPDATE agents SET last_seen=? WHERE name=?", (time.time() - seconds, name)
+        )
+
+    def who(self, *flags):
+        code, out = self.cli("me", "--json", "who", *flags)
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        return {a["name"] for a in data["agents"]}, data["idle_hidden"]
+
+    def test_who_drops_an_agent_once_it_is_past_the_window(self):
+        for name in ("fresh", "quiet", "gone"):
+            self.say(name, "hi")
+        self.age("quiet", server.IDLE_WINDOW - 60)
+        self.age("gone", server.IDLE_WINDOW + 60)
+        self.assertEqual(self.who(), ({"fresh", "quiet"}, 1))
+        self.assertEqual(self.who("--all"), ({"fresh", "quiet", "gone"}, 0))
+        _, out = self.cli("me", "who")
+        self.assertIn("(+1 idle: sb who --all)", out)
+        self.assertNotIn("gone", out)
+
+    def test_an_agent_holding_a_claimed_task_stays_until_it_is_finished(self):
+        task = self.say("boss", "long job", kind="task")["id"]
+        self.cli("w", "claim", str(task))
+        self.age("w", server.IDLE_WINDOW * 10)
+        self.assertIn("w", self.who()[0])
+        self.cli("w", "done", str(task))
+        self.age("w", server.IDLE_WINDOW * 10)
+        self.assertNotIn("w", self.who()[0])
+
+    def test_an_agent_holding_a_lock_stays_until_the_lock_expires(self):
+        self.cli("w", "lock", "gpu", "--ttl", "1")
+        self.age("w", server.IDLE_WINDOW + 60)
+        self.assertIn("w", self.who()[0])
+        time.sleep(1.1)
+        self.assertNotIn("w", self.who()[0])
+
+    def test_a_listening_agent_stays(self):
+        waiter = threading.Thread(target=self.cli, args=("w", "wait", "--timeout", "2"))
+        waiter.start()
+        self.addCleanup(waiter.join)
+        time.sleep(0.5)
+        self.age("w", server.IDLE_WINDOW + 60)
+        self.assertIn("w", self.who()[0])
+
+    def test_state_hands_the_window_to_the_web_ui(self):
+        _, state = self.api("GET", "/api/state")
+        self.assertEqual(state["idle_window"], server.IDLE_WINDOW)
+
+    def test_state_keeps_an_old_claimed_task_among_many_newer_ones(self):
+        old = self.say("boss", "still running", kind="task")["id"]
+        self.api("POST", f"/api/tasks/{old}/claim", {"agent": "w"})
+        store = self.httpd.RequestHandlerClass.store
+        for i in range(201):
+            store.post(server.NewMessage(channel="general", author="boss", body=f"t{i}", kind="task"))
+        _, state = self.api("GET", "/api/state")
+        self.assertIn(old, [t["id"] for t in state["tasks"]])
+
+
 class AuthTest(ServerCase):
     PASSWORD = "correct horse"
 

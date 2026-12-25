@@ -9,7 +9,8 @@ export const state = {
   hasOlder: new Map(), // channel -> bool
   current: "general",
   me: localStorage.getItem("sb.me") || "owner",
-  onlineWindow: 600,
+  onlineWindow: 0, // seconds; both windows come from the server
+  idleWindow: Infinity,
 };
 
 const listeners = new Set();
@@ -66,6 +67,7 @@ export async function loadState() {
   state.tasks = new Map(data.tasks.map((t) => [t.id, t]));
   state.locks = new Map(data.locks.map((l) => [l.name, l]));
   state.onlineWindow = data.online_window;
+  state.idleWindow = data.idle_window;
   emit("reset");
   return data.seq;
 }

@@ -63,6 +63,9 @@ IMAGE_TYPES = {
 UPLOAD_RE = re.compile(r"^/uploads/([0-9a-f]{32}\.(?:png|jpg|gif|webp))$")
 MAX_WAIT = 60.0
 ONLINE_WINDOW = 600  # seconds since last_seen that still counts as online
+# An agent unseen for this long is idle and left out of agent lists, unless it is listening,
+# waiting for a lock, holding a lock or holding a claimed task. Clients get the number from here.
+IDLE_WINDOW = 1800
 LISTEN_GRACE = 8  # seconds an agent still counts as listening between two long-polls
 SESSION_TTL = 30 * 86400  # web login lifetime, seconds
 MIN_PASSWORD = 8
@@ -354,7 +357,21 @@ class Store:
             names = [
                 r[0] for r in self.db.execute("SELECT name FROM agents ORDER BY last_seen DESC")
             ]
-            return [self.agent(n) for n in names]
+            busy = {
+                r[0]
+                for r in self.db.execute(
+                    "SELECT claimed_by FROM tasks WHERE status='claimed'"
+                    " UNION SELECT holder FROM locks WHERE expires_at>?",
+                    (time.time(),),
+                )
+            }
+            agents = [self.agent(n) for n in names]
+            cutoff = time.time() - IDLE_WINDOW
+            for a in agents:
+                a["idle"] = (
+                    a["last_seen"] <= cutoff and not a["listening"] and a["name"] not in busy
+                )
+            return agents
 
     def list_messages(self, mq: MessageQuery) -> list[dict]:
         where, args = [], []
@@ -1149,11 +1166,18 @@ class Handler(BaseHTTPRequestHandler):
                 "seq": self.bus.current(),
                 "channels": self.store.channels(),
                 "agents": self.store.agents(),
-                "tasks": self.store.tasks("all", None, None)[-200:],
+                "tasks": self._board_tasks(),
                 "locks": self.store.locks(),
                 "online_window": ONLINE_WINDOW,
+                "idle_window": IDLE_WINDOW,
             },
         )
+
+    def _board_tasks(self) -> list[dict]:
+        """Every unfinished task, however old, and the newest finished ones."""
+        tasks = self.store.tasks("all", None, None)
+        old = [t for t in tasks[:-200] if t["task"]["status"] in ("open", "claimed")]
+        return old + tasks[-200:]
 
     def r_channels(self, qs):
         self._send(200, {"channels": self.store.channels()})
@@ -1354,7 +1378,7 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def r_agents(self, qs):
-        self._send(200, {"agents": self.store.agents(), "online_window": ONLINE_WINDOW})
+        self._send(200, {"agents": self.store.agents(), "online_window": ONLINE_WINDOW, "idle_window": IDLE_WINDOW})
 
     def r_heartbeat(self, qs):
         body = self._body()

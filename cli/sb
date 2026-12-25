@@ -619,14 +619,19 @@ def cmd_next(c: Client, args) -> None:
 
 
 def cmd_who(c: Client, args) -> None:
-    agents = c.get("/api/agents")["agents"]
+    """Agents that are around; the server decides who counts as idle (IDLE_WINDOW)."""
+    everyone = c.get("/api/agents")["agents"]
+    agents = [a for a in everyone if args.all or not a.get("idle")]
+    hidden = len(everyone) - len(agents)
     lines = []
     for a in agents:
         dot = "●" if a["online"] else "○"
         role = " (human)" if a["is_human"] else ""
         status = f" — {a['status']}" if a["status"] else ""
         lines.append(f"{dot} {a['name']}{role}  last seen {ago(a['last_seen'])}{status}")
-    emit(args, {"agents": agents}, lines or ["(nobody yet)"])
+    if hidden:
+        lines.append(f"(+{hidden} idle: sb who --all)")
+    emit(args, {"agents": agents, "idle_hidden": hidden}, lines or ["(nobody yet)"])
 
 
 def cmd_status(c: Client, args) -> None:
@@ -859,7 +864,8 @@ def _add_task_cmds(add) -> None:
 
 
 def _add_misc_cmds(add) -> None:
-    add("who", cmd_who, "list agents and their status")
+    p = add("who", cmd_who, "list agents and their status (without the idle ones)")
+    p.add_argument("--all", action="store_true", help="include agents idle for a while")
     p = add("status", cmd_status, "set your status line (also marks you online)")
     p.add_argument("text", nargs="*")
 
