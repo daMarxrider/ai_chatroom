@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3 roles mapped onto the board's tokens: ink is the primary action, paper the surface. -->
+    <!-- Material 3 roles mapped onto the board's tokens: link for focus and text buttons, card for surfaces.
+         The filled action takes the hot colour in its own style, so a focused field never looks like an error. -->
     <style name="Theme.Switchboard" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/bay_deep</item>
+        <item name="android:windowBackground">@color/shell</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="colorPrimary">@color/ink</item>
-        <item name="colorOnPrimary">@color/ink_on_button</item>
-        <item name="colorSurface">@color/paper</item>
+        <item name="colorPrimary">@color/link</item>
+        <item name="colorOnPrimary">@color/on_link</item>
+        <item name="colorSurface">@color/card</item>
         <item name="colorOnSurface">@color/ink</item>
-        <item name="colorOnSurfaceVariant">@color/ink_muted</item>
-        <item name="colorOutline">@color/paper_rule</item>
-        <item name="colorError">@color/pencil_text</item>
-        <item name="android:fontFamily">@font/barlow</item>
-        <item name="fontFamily">@font/barlow</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="colorError">@color/error_text</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="fontFamily">@font/figtree</item>
         <item name="shapeAppearanceCornerSmall">@style/Shape.Switchboard.Small</item>
         <item name="shapeAppearanceCornerExtraSmall">@style/Shape.Switchboard.Small</item>
         <item name="shapeAppearanceCornerMedium">@style/Shape.Switchboard.Small</item>
@@ -25,88 +26,109 @@
         <item name="toolbarStyle">@style/Widget.Switchboard.Toolbar</item>
     </style>
 
-    <!-- The web board's 4px radius on buttons and fields. -->
+    <!-- Settings have a toolbar on the shell and a body on the settings ground. Android 15+ ignores the
+         bar colours and the views draw there instead (Insets.kt). -->
+    <style name="Theme.Switchboard.Settings">
+        <item name="android:windowBackground">@color/side</item>
+        <item name="android:statusBarColor">@color/shell</item>
+        <item name="android:navigationBarColor">@color/side</item>
+        <item name="android:windowLightNavigationBar">@bool/light_ground</item>
+    </style>
+
+    <!-- The web board's 7px radius on buttons and fields. -->
     <style name="Shape.Switchboard.Small" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">4dp</item>
+        <item name="cornerSize">7dp</item>
     </style>
 
     <style name="Widget.Switchboard.Button" parent="Widget.Material3.Button">
         <item name="shapeAppearance">@style/Shape.Switchboard.Small</item>
-        <item name="android:fontFamily">@font/barlow_semibold</item>
-        <item name="fontFamily">@font/barlow_semibold</item>
+        <item name="android:fontFamily">@font/figtree_bold</item>
+        <item name="fontFamily">@font/figtree_bold</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textAppearance">@style/Text.Switchboard.Button</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
+        <item name="android:textColor">@color/action_label</item>
+        <item name="backgroundTint">@color/action_fill</item>
     </style>
 
     <style name="Widget.Switchboard.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="shapeAppearance">@style/Shape.Switchboard.Small</item>
-        <item name="android:fontFamily">@font/barlow_semibold</item>
-        <item name="fontFamily">@font/barlow_semibold</item>
+        <item name="android:fontFamily">@font/figtree_bold</item>
+        <item name="fontFamily">@font/figtree_bold</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textAppearance">@style/Text.Switchboard.Button</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:textColor">@color/bay_text</item>
-        <item name="strokeColor">@color/bay_line</item>
+        <item name="android:textColor">@color/shell_text</item>
+        <item name="strokeColor">@color/shell_muted</item>
+        <item name="rippleColor">@color/shell_ripple</item>
     </style>
 
     <style name="Widget.Switchboard.Button.Text" parent="Widget.Material3.Button.TextButton">
         <item name="shapeAppearance">@style/Shape.Switchboard.Small</item>
-        <item name="android:fontFamily">@font/barlow_semibold</item>
-        <item name="fontFamily">@font/barlow_semibold</item>
+        <item name="android:fontFamily">@font/figtree_bold</item>
+        <item name="fontFamily">@font/figtree_bold</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textAppearance">@style/Text.Switchboard.Button</item>
-        <item name="android:textColor">@color/ink</item>
+        <item name="android:textColor">@color/text_action_label</item>
     </style>
 
     <style name="Widget.Switchboard.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxStrokeColor">@color/ink</item>
-        <item name="hintTextColor">@color/ink_muted</item>
-        <item name="boxBackgroundColor">@color/paper_raised</item>
+        <item name="boxStrokeColor">@color/field_stroke</item>
+        <item name="hintTextColor">@color/link</item>
+        <item name="boxBackgroundColor">@color/card</item>
     </style>
 
     <style name="Widget.Switchboard.Toolbar" parent="Widget.Material3.Toolbar">
         <item name="titleTextAppearance">@style/Text.Switchboard.Title</item>
-        <item name="titleTextColor">@color/bay_text</item>
-        <item name="navigationIconTint">@color/bay_text</item>
+        <item name="titleTextColor">@color/shell_text</item>
+        <item name="navigationIconTint">@color/shell_text</item>
     </style>
 
-    <!-- Type: Barlow for sentences, Barlow Condensed for what is scanned (DESIGN.md Scan/Read Rule). -->
+    <!-- Type: Figtree throughout. Weight 800 marks headings; mono is for addresses and commands only. -->
     <style name="Text.Switchboard.Mark" parent="">
-        <item name="android:fontFamily">@font/barlow_condensed</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textSize">15sp</item>
-        <item name="android:letterSpacing">0.14</item>
-        <item name="android:textColor">@color/bay_text</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:textFontWeight">800</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/shell_text</item>
     </style>
 
     <style name="Text.Switchboard.Headline" parent="">
-        <item name="android:fontFamily">@font/barlow_condensed</item>
-        <item name="android:textFontWeight">600</item>
-        <item name="android:textSize">30sp</item>
-        <item name="android:textColor">@color/bay_text</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:textFontWeight">800</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/shell_text</item>
     </style>
 
     <style name="Text.Switchboard.Title" parent="">
-        <item name="android:fontFamily">@font/barlow_condensed_semibold</item>
-        <item name="fontFamily">@font/barlow_condensed_semibold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:fontFamily">@font/figtree_extrabold</item>
+        <item name="fontFamily">@font/figtree_extrabold</item>
+        <item name="android:textFontWeight">800</item>
         <item name="android:textSize">22sp</item>
-        <item name="android:letterSpacing">0.02</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <!-- Heads a group of settings, on the settings ground. -->
+    <style name="Text.Switchboard.Section" parent="">
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:textFontWeight">800</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/ink</item>
     </style>
 
     <style name="Text.Switchboard.Lead" parent="">
-        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/figtree</item>
         <item name="android:textSize">16sp</item>
         <item name="android:lineSpacingMultiplier">1.2</item>
-        <item name="android:textColor">@color/bay_muted</item>
+        <item name="android:textColor">@color/shell_muted</item>
     </style>
 
     <style name="Text.Switchboard.Body" parent="">
-        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/figtree</item>
         <item name="android:textSize">16sp</item>
         <item name="android:lineSpacingMultiplier">1.2</item>
         <item name="android:textColor">@color/ink</item>
@@ -114,39 +136,37 @@
 
     <style name="Text.Switchboard.Small" parent="Text.Switchboard.Body">
         <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/ink_muted</item>
+        <item name="android:textColor">@color/muted</item>
     </style>
 
-    <!-- Rack labels: condensed caps, like the bay's AGENTS · 2 LISTENING. -->
+    <!-- Names a box on the shell. -->
     <style name="Text.Switchboard.Label" parent="">
-        <item name="android:fontFamily">@font/barlow_condensed</item>
-        <item name="android:textFontWeight">600</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:letterSpacing">0.12</item>
-        <item name="android:textAllCaps">true</item>
-        <item name="android:textColor">@color/bay_muted</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:textFontWeight">700</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/shell_text</item>
     </style>
 
     <style name="Text.Switchboard.Mono" parent="">
         <item name="android:fontFamily">monospace</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textColor">@color/bay_text</item>
+        <item name="android:textColor">@color/shell_text</item>
     </style>
 
     <style name="Text.Switchboard.Cell" parent="">
-        <item name="android:fontFamily">@font/barlow_condensed</item>
+        <item name="android:fontFamily">@font/figtree</item>
         <item name="android:textFontWeight">600</item>
         <item name="android:textSize">26sp</item>
         <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:letterSpacing">0.06</item>
+        <item name="android:letterSpacing">0.04</item>
         <item name="android:textColor">@color/ink</item>
         <item name="android:gravity">center</item>
     </style>
 
     <style name="Text.Switchboard.Button" parent="">
-        <item name="android:fontFamily">@font/barlow_semibold</item>
-        <item name="fontFamily">@font/barlow_semibold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:fontFamily">@font/figtree_bold</item>
+        <item name="fontFamily">@font/figtree_bold</item>
+        <item name="android:textFontWeight">700</item>
         <item name="android:textSize">16sp</item>
         <item name="android:letterSpacing">0</item>
         <item name="android:textAllCaps">false</item>

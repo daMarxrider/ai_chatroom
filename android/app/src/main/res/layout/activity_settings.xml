@@ -1,28 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings: the board (address, certificate), notifications, account. Rack labels on the bay, paper panels. -->
+<!-- Settings: the board (address, certificate), notifications, account. Toolbar on the shell, cards on the settings ground. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bay_deep"
+    android:background="@color/side"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <!-- Runs up under the status bar on Android 15+ (Insets.kt). -->
+    <FrameLayout
+        android:id="@+id/bar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="@color/bay_deep"
-        app:navigationContentDescription="@string/back"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="@string/settings"
-        app:titleTextAppearance="@style/Text.Switchboard.Title"
-        app:titleTextColor="@color/bay_text" />
+        android:layout_height="wrap_content"
+        android:background="@color/shell">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:navigationContentDescription="@string/back"
+            app:navigationIcon="@drawable/ic_arrow_back"
+            app:title="@string/settings"
+            app:titleTextAppearance="@style/Text.Switchboard.Title"
+            app:titleTextColor="@color/shell_text" />
+    </FrameLayout>
 
     <ScrollView
+        android:id="@+id/body"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:clipToPadding="false">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -32,7 +41,7 @@
             android:paddingBottom="32dp">
 
             <TextView
-                style="@style/Text.Switchboard.Label"
+                style="@style/Text.Switchboard.Section"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
@@ -43,7 +52,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/panel"
+                android:background="@drawable/card"
                 android:orientation="vertical">
 
                 <!-- Address -->
@@ -88,7 +97,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/paper_rule" />
+                    android:background="@color/rule" />
 
                 <!-- Certificate -->
                 <LinearLayout
@@ -142,7 +151,7 @@
             </LinearLayout>
 
             <TextView
-                style="@style/Text.Switchboard.Label"
+                style="@style/Text.Switchboard.Section"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
@@ -153,7 +162,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/panel"
+                android:background="@drawable/card"
                 android:orientation="vertical"
                 android:paddingTop="14dp"
                 android:paddingBottom="4dp">
@@ -175,7 +184,7 @@
             </LinearLayout>
 
             <TextView
-                style="@style/Text.Switchboard.Label"
+                style="@style/Text.Switchboard.Section"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
@@ -186,7 +195,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/panel"
+                android:background="@drawable/card"
                 android:gravity="center_vertical"
                 android:minHeight="60dp"
                 android:orientation="horizontal"
@@ -211,11 +220,10 @@
 
             <TextView
                 android:id="@+id/logout_note"
-                style="@style/Text.Switchboard.Lead"
+                style="@style/Text.Switchboard.Small"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>

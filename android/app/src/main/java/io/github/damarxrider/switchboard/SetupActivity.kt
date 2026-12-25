@@ -129,8 +129,8 @@ class SetupActivity : Activity() {
         findViewById<TextView>(R.id.cert_host).text = Board.origin(uri)
         findViewById<TextView>(R.id.cert_lead).apply {
             setText(if (changed) R.string.cert_changed_lead else R.string.cert_lead)
-            // Pencil means "the owner should look" (DESIGN.md One Pencil Rule).
-            setTextColor(getColor(if (changed) R.color.pencil_text_dark else R.color.bay_muted))
+            // Red means "the owner should look": only a changed certificate gets it.
+            setTextColor(getColor(if (changed) R.color.shell_error else R.color.shell_muted))
         }
         fillGrid(fingerprint)
         // The Enter that ran Connect can otherwise land on "Trust this board" once the field is gone.
@@ -170,6 +170,7 @@ class SetupActivity : Activity() {
     private fun fillGrid(fingerprint: String) {
         val grid = findViewById<GridLayout>(R.id.fingerprint)
         grid.removeAllViews()
+        grid.clipToOutline = true // the square cells keep to the rounded corners
         val pairs = fingerprint.split(':')
         val rows = (pairs.size + 3) / 4
         val gap = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, resources.displayMetrics).toInt()
@@ -177,7 +178,7 @@ class SetupActivity : Activity() {
         pairs.forEachIndexed { i, pair ->
             val cell = TextView(this, null, 0, R.style.Text_Switchboard_Cell).apply {
                 text = pair
-                setBackgroundColor(getColor(R.color.paper))
+                setBackgroundColor(getColor(R.color.card))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val col = i % 4
