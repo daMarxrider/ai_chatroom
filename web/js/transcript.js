@@ -7,27 +7,127 @@ import { taskStrip } from "./bay.js";
 const GROUP_GAP = 5 * 60; // seconds: consecutive posts by one author within this merge visually
 const STATUS_LABEL = { claim: "claimed", done: "done", fail: "failed", release: "released", reopen: "reopened" };
 
-let hooks = { onReply: () => {}, onRevealTask: () => {}, onRef: () => {} };
+let hooks = { onReply: () => {}, onRevealTask: () => {}, onRef: () => {}, onView: () => {}, onLeap: () => {}, onJumpToEnd: () => {} };
+
+// ---- scroll position ----------------------------------------------------------------
+
+/**
+ * What the log is held on: "bottom", { id, align: "start" | "center" }, or null once the reader
+ * scrolls. Images load late and change heights; while a hold is set, the log is put back on it.
+ */
+let hold = null;
+let heldTop = 0; // scrollTop and scrollHeight after the hold was last applied
+let heldHeight = 0;
+let dividerId = null; // message that carries the "New since you left" line above it
 
 export function initTranscript(h_) {
   hooks = h_;
   const log = $("#log");
   log.addEventListener("scroll", () => {
+    // Moved while no height changed: that was the reader, not a reflow.
+    if (hold && Math.abs(log.scrollTop - heldTop) > 2 && log.scrollHeight === heldHeight) hold = null;
+    if (!hold && distanceToEnd() <= 2) holdOn("bottom");
     if (atBottom()) $("#jump").hidden = true;
+    hooks.onView();
   });
-  $("#jump").addEventListener("click", () => scrollToBottom(true));
+  for (const type of ["wheel", "touchmove"]) log.addEventListener(type, () => (hold = null), { passive: true });
+  $("#jump").addEventListener("click", () => {
+    hooks.onJumpToEnd();
+    scrollToBottom(true);
+  });
+  const resized = new ResizeObserver(() => {
+    applyHold();
+    hooks.onView();
+  });
+  resized.observe(log);
+  resized.observe($("#msgs"));
 }
 
-function atBottom() {
+/** Whether the log is on screen at all (on phones the strip bay may cover it). */
+export function isShowing() {
+  return document.visibilityState === "visible" && $("#log").clientHeight > 0;
+}
+
+function distanceToEnd() {
   const log = $("#log");
-  return log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  return log.scrollHeight - log.scrollTop - log.clientHeight;
+}
+
+export function atBottom() {
+  return distanceToEnd() < 80;
+}
+
+function holdOn(target) {
+  hold = target;
+  applyHold();
+}
+
+function applyHold() {
+  const log = $("#log");
+  if (!hold || !log.clientHeight) return;
+  if (hold === "bottom") {
+    log.scrollTop = log.scrollHeight;
+  } else {
+    const row = document.getElementById(`m${hold.id}`);
+    if (!row) return;
+    const logTop = log.getBoundingClientRect().top;
+    if (hold.align === "center") {
+      const r = row.getBoundingClientRect();
+      log.scrollTop += r.top - logTop - Math.max(0, (log.clientHeight - r.height) / 2);
+    } else {
+      let top = row; // take the divider and the day label above the message along
+      while (top.previousElementSibling?.classList.contains("day")) top = top.previousElementSibling;
+      log.scrollTop += top.getBoundingClientRect().top - logTop;
+    }
+  }
+  heldTop = log.scrollTop;
+  heldHeight = log.scrollHeight;
 }
 
 export function scrollToBottom(smooth = false) {
   const log = $("#log");
-  log.scrollTo({ top: log.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  if (smooth) {
+    hold = null; // taken up again on arrival
+    log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  } else {
+    holdOn("bottom");
+  }
   $("#jump").hidden = true;
 }
+
+/** Put a message on screen at once and keep it there while the page settles. */
+export function goTo(id, align = "start") {
+  holdOn({ id, align });
+  $("#jump").hidden = atBottom();
+}
+
+/** Draw the "New since you left" line above message `id` (null: nowhere). */
+export function setDivider(id) {
+  if (id === dividerId) return;
+  dividerId = id;
+  renderLog();
+}
+
+/** Whether any part of a message is inside the visible log. */
+export function isInView(id) {
+  const row = document.getElementById(`m${id}`);
+  if (!row) return false;
+  const r = row.getBoundingClientRect();
+  const view = $("#log").getBoundingClientRect();
+  return r.bottom > view.top && r.top < view.bottom;
+}
+
+/** Id of the newest message shown to its end, or 0. */
+export function lastShownId() {
+  const end = $("#log").getBoundingClientRect().bottom + 2;
+  const rows = $("#msgs").querySelectorAll(".msg");
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i].getBoundingClientRect().bottom <= end) return Number(rows[i].dataset.id);
+  }
+  return 0;
+}
+
+// ---- messages -----------------------------------------------------------------------
 
 function isForMe(msg) {
   if (msg.author === state.me) return false;
@@ -161,7 +261,7 @@ function messageNode(msg, prev) {
   const sys = msg.meta?.task && (msg.kind === "status" || msg.kind === "result");
   const classes = ["msg", `kind-${msg.kind}`];
   if (sys) classes.push("sys");
-  if (continues(prev, msg)) classes.push("cont");
+  if (msg.id !== dividerId && continues(prev, msg)) classes.push("cont");
   if (isForMe(msg)) classes.push("to-me");
   return h(
     "li",
@@ -189,6 +289,7 @@ function dayNode(ts) {
 
 function appendMessage(list, msg, prev) {
   if (!prev || dayLabel(prev.created_at) !== dayLabel(msg.created_at)) list.append(dayNode(msg.created_at));
+  if (msg.id === dividerId) list.append(h("li", { class: "day new-since", role: "separator" }, "New since you left"));
   list.append(messageNode(msg, prev));
 }
 
@@ -217,17 +318,42 @@ export function renderLog() {
   messages.forEach((m, i) => appendMessage(list, m, messages[i - 1]));
 }
 
+/** Rebuild the log with the message at the top of the view staying where it is. */
+export function renderInPlace() {
+  hold = null;
+  const log = $("#log");
+  const logTop = log.getBoundingClientRect().top;
+  const row = [...$("#msgs").querySelectorAll(".msg")].find((el) => el.getBoundingClientRect().bottom > logTop);
+  const top = row?.getBoundingClientRect().top;
+  renderLog();
+  const now = row && document.getElementById(row.id);
+  if (!log.clientHeight) return;
+  if (now) log.scrollTop += now.getBoundingClientRect().top - top;
+  if (distanceToEnd() <= 2) holdOn("bottom");
+  $("#jump").hidden = atBottom();
+}
+
 /** Append one live message, keeping the reader's position unless they were at the bottom. */
 export function addMessage(msg) {
   if (msg.channel !== state.current) return;
   const messages = state.messages.get(state.current);
   if (!messages) return;
-  const stick = atBottom() || msg.author === state.me;
+  if (document.getElementById(`m${msg.id}`)) {
+    updateMessage(msg); // the event stream repeats what a fresh load already brought
+    return;
+  }
+  // Nobody is looking while the log is hidden: leave it where the reader will pick it up.
+  const wasAtBottom = atBottom();
+  const stick = isShowing() && (wasAtBottom || msg.author === state.me);
   const list = $("#msgs");
   list.querySelector(".empty-log")?.remove();
   appendMessage(list, msg, messages[messages.length - 2]);
-  if (stick) scrollToBottom();
-  else $("#jump").hidden = false;
+  if (stick) {
+    if (!wasAtBottom) hooks.onLeap(msg.id);
+    scrollToBottom();
+  } else {
+    $("#jump").hidden = false;
+  }
 }
 
 export function updateMessage(msg) {
@@ -242,10 +368,21 @@ export function updateMessage(msg) {
 export function flash(id) {
   const node = document.getElementById(`m${id}`);
   if (!node) return false;
-  node.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (hooks.onLeap(id)) {
+    goTo(id, "center"); // no scrolling past unread messages
+  } else {
+    hold = null;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  highlight(id);
+  return true;
+}
+
+export function highlight(id) {
+  const node = document.getElementById(`m${id}`);
+  if (!node) return;
   node.classList.add("flash");
   setTimeout(() => node.classList.remove("flash"), 900);
-  return true;
 }
 
 function flashReplies(id) {

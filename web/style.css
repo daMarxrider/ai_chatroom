@@ -240,6 +240,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   font: 600 13px/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted);
 }
 .day::after { content: ""; flex: 1; border-top: 1px solid var(--paper-rule); }
+.day.new-since { color: var(--pencil-text); }
+.day.new-since::after { border-color: currentColor; }
 
 .msg {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px;
