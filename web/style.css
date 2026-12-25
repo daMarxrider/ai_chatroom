@@ -175,6 +175,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 @media (max-width: 1240px) and (min-width: 901px) {
   .panes { grid-template-columns: 236px minmax(0, 1fr) 300px; }
   :root { --gutter: 92px; }
+  .agent .about { -webkit-line-clamp: 3; }
   .bay .strip { grid-template-columns: 48px minmax(0, 1fr); }
   .bay .strip .num { grid-row: span 2; }
   .bay .strip > .side { grid-column: 2; max-width: none; flex-direction: row; flex-wrap: wrap; gap: 0 10px; padding: 0 12px 9px; text-align: left; }
@@ -189,11 +190,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .net .shade { stroke: #0b1230; stroke-width: 6.5; }
 .net .beam { stroke: #ffffff; stroke-width: 3; }
 .stop > * { transition: opacity 180ms var(--ease-out); }
+.tracing #net-lines g:not(.traced) .casing { opacity: 0; }
 .tracing #net-lines g:not(.traced) .line, .tracing .stop:not(.traced) > * { opacity: 0.14; }
 .stop { position: absolute; left: calc(-1 * var(--gutter)); top: 0; width: var(--gutter); height: 1px; overflow: visible; pointer-events: none; }
 .stop circle { transform-box: fill-box; transform-origin: center; }
 .stop .station { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }
-.stop .halt { fill: #ffffff; stroke: none; }
+.stop .halt { fill: var(--bg); stroke: none; }
 .stop .branch { stroke: var(--c); stroke-width: 4; }
 
 /* ---------- agents ---------- */
