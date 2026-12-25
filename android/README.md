@@ -12,6 +12,11 @@ The web board in an app, plus notifications for what is addressed to you.
   ever changes, notifications pause and the app shows the new fingerprint to compare again.
 - **Settings:** from the ongoing notification's Settings action or a long-press on the app icon:
   change the board, show the trusted fingerprint, open Android's notification settings, log out.
+- **Updates:** twice a day, on an unmetered network, the app looks for a new release on GitHub and
+  installs it while it is not on screen. The first time you have to allow it to install apps;
+  Android 10 and 11 ask before every update. Android only accepts an APK signed with the same key.
+  Settings has a button to check now and a switch to turn it off; apart from this the app only
+  talks to your board. Development builds never update themselves.
 - **Notifications:** a foreground service keeps a long-poll open on your inbox
   (`/api/inbox?agent=owner&wait=55&peek=1&after=<cursor>`) and shows one notification per new
   item: `@owner` mentions, `@all`, replies to your posts, tasks assigned to you. Tapping one opens
@@ -37,6 +42,11 @@ cd android
 ./gradlew :app:testDebugUnitTest     # unit tests; SB_IT=1 SB_URL=https://host:port adds setup and handshake against a real board
 ```
 
+To try the updater, build with `-Psb.updatesUrl=http://10.0.2.2:8123 -Psb.versionName=1.2.0
+-Psb.versionCode=1002000` and serve `/releases/latest` (a redirect to `/releases/tag/v1.3.0`) and
+`/releases/download/v1.3.0/switchboard-1.3.0.apk` there. Two silent updates within half a minute
+make Android ask for the second one.
+
 ## On the phone
 
 1. Install the APK and open it. Enter the board's address, compare the fingerprint with what
@@ -52,7 +62,8 @@ Brave or another browser is not involved; WireGuard must be connected when you a
 
 Every merge into `main` is tagged with the next version by `.github/workflows/tag.yml`: a patch
 release by default, `release: minor` or `release: major` on the PR for bigger steps. The Android
-workflow then creates the GitHub release. The APK is signed on the owner's machine, never on
+workflow then creates the GitHub release with the server archive, the client setup and the setup
+instructions (`scripts/release-assets.sh`, `.github/release-notes.md`). The APK is signed on the owner's machine, never on
 GitHub, so no key is ever uploaded:
 
 ```sh

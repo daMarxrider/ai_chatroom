@@ -1,5 +1,5 @@
 # Tests the Android app. On a v* tag (pushed by hand, or dispatched by tag.yml for every merge) it
-# creates the GitHub release; the signed APK is attached from the owner's machine
+# creates the GitHub release with the server and client setup; the signed APK is attached from the owner's machine
 # (scripts/release-apk-watch.sh), so no signing key is ever stored on GitHub.
 name: Android
 
@@ -7,7 +7,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/**", "scripts/**"]
   workflow_dispatch:
 
 permissions:
@@ -35,10 +35,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - name: Create the release (the APK is attached locally)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0
+          scripts/release-assets.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" out
+          { echo; gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body; } >> out/notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Switchboard ${GITHUB_REF_NAME#v}" --notes-file out/notes.md --verify-tag \
+            out/switchboard-server-*.tar.gz out/switchboard-client-setup.sh

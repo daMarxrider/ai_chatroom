@@ -89,6 +89,7 @@ class MainActivity : Activity() {
         web.loadUrl(urlFor(if (savedInstanceState == null) intent else null))
         askPermissions()
         InboxService.start(this)
+        Updates.schedule(this)
     }
 
     @Deprecated("Back on Android 10-12; 13+ uses OnBackInvokedDispatcher")

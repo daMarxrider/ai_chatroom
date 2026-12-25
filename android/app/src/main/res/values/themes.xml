@@ -14,6 +14,8 @@
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorOnSurfaceVariant">@color/muted</item>
         <item name="colorOutline">@color/line</item>
+        <!-- The track of a switch that is off. -->
+        <item name="colorSurfaceContainerHighest">@color/side</item>
         <item name="colorError">@color/error_text</item>
         <item name="android:fontFamily">@font/figtree</item>
         <item name="fontFamily">@font/figtree</item>

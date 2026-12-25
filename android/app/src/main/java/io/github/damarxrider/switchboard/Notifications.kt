@@ -15,9 +15,11 @@ object Notifications {
     private const val ID_LOGGED_OUT = 2
     private const val ID_SUMMARY = 3
     private const val ID_CERTIFICATE = 4
+    private const val ID_UPDATE = 5
     // PendingIntent request codes for the fixed screens; message ids use their own.
     private const val REQUEST_SETTINGS = -1
     private const val REQUEST_RECHECK = -2
+    private const val REQUEST_UPDATE = -3
     // Message notifications use the message id, offset past the fixed ids above.
     private const val ID_MESSAGE_BASE = 1000
 
@@ -86,6 +88,31 @@ object Notifications {
 
     fun clearCertificateChanged(context: Context) {
         context.getSystemService(NotificationManager::class.java).cancel(ID_CERTIFICATE)
+    }
+
+    /** An update needs the owner. Opens [confirm], Android's own install dialog, or else the settings. */
+    fun update(context: Context, text: String, confirm: Intent? = null) {
+        val open = confirm?.let {
+            PendingIntent.getActivity(
+                context, REQUEST_UPDATE, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+        context.getSystemService(NotificationManager::class.java).notify(
+            ID_UPDATE,
+            Notification.Builder(context, CHANNEL_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.update_title))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setContentIntent(open ?: openSettings(context))
+                .build(),
+        )
+    }
+
+    fun clearUpdate(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(ID_UPDATE)
     }
 
     fun updateStatus(context: Context, text: String) {
