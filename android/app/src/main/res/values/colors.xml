@@ -25,5 +25,6 @@
     <color name="track_cobalt">#5b8dff</color>
     <color name="track_scarlet">#ff4a58</color>
     <color name="track_amber">#ffc20e</color>
-    <color name="board_bg">#22262b</color>
+    <!-- Launcher icons do not follow the app's theme. -->
+    <color name="icon_ground">#0b1a4a</color>
 </resources>

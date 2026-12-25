@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher shortcut icon: the gear on the board's paper. -->
+<!-- Launcher shortcut icon: the gear on the launcher icon's ground. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <solid android:color="#f4f1e6" />
+            <solid android:color="@color/icon_ground" />
             <size android:width="48dp" android:height="48dp" />
         </shape>
     </item>
