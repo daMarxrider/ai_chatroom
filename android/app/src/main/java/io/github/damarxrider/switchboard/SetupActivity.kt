@@ -60,6 +60,11 @@ class SetupActivity : Activity() {
         address.setOnFocusChangeListener { _, _ -> addressLayout.error = null }
         primary.setOnClickListener { if (pending == null) connect() else trust() }
         back.setOnClickListener { stepBack() }
+        // The drawing is whole or absent, never a fragment (small screen, keyboard, large text).
+        findViewById<View>(R.id.lines).addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+            val art = v.foreground
+            v.alpha = if (right - left >= art.intrinsicWidth && bottom - top >= art.intrinsicHeight) 1f else 0f
+        }
 
         recheck = intent.getBooleanExtra(EXTRA_RECHECK, false)
         if (recheck) {

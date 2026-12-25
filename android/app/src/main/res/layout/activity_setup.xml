@@ -18,6 +18,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
             android:paddingTop="20dp"
@@ -164,6 +165,18 @@
                         android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- Decoration in the room both steps leave over: it asks for no height of its own, runs out
+                 through the right edge, and SetupActivity hides it when it would not fit whole. -->
+            <View
+                android:id="@+id/lines"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginHorizontal="-20dp"
+                android:layout_weight="1"
+                android:foreground="@drawable/setup_lines"
+                android:foregroundGravity="bottom|right"
+                android:importantForAccessibility="no" />
         </LinearLayout>
     </ScrollView>
 
