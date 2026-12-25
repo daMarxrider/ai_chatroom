@@ -1,7 +1,7 @@
 // The transcript pane: message log for the current channel.
 
 import { state, findMessage } from "./store.js";
-import { $, h, icon, clock, dayLabel, richText, markdown, firstLine } from "./util.js";
+import { $, h, icon, clock, dayLabel, richText, markdown, firstLine, reducedMotion } from "./util.js";
 import { taskStrip } from "./bay.js";
 import { inkOf, refresh, signal } from "./lines.js";
 
@@ -44,7 +44,7 @@ export function initTranscript(h_) {
   resized.observe($("#msgs"));
 }
 
-/** Whether the log is on screen at all (on phones the strip bay may cover it). */
+/** Whether the log is on screen at all (on phones the agents and tasks may cover it). */
 export function isShowing() {
   return document.visibilityState === "visible" && $("#log").clientHeight > 0;
 }
@@ -89,7 +89,7 @@ export function scrollToBottom(smooth = false) {
   const log = $("#log");
   if (smooth) {
     hold = null; // taken up again on arrival
-    log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+    log.scrollTo({ top: log.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
   } else {
     holdOn("bottom");
   }
@@ -386,7 +386,7 @@ export function flash(id) {
     goTo(id, "center"); // no scrolling past unread messages
   } else {
     hold = null;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
   }
   highlight(id);
   return true;

@@ -424,6 +424,6 @@ export function revealTask(id) {
   expanded.add(`t${id}`);
   renderBay();
   const el = document.querySelector(`.bay .strip[data-key="t${id}"]`);
-  el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  el?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   el?.focus({ preventScroll: true });
 }
