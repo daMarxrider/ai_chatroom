@@ -18,6 +18,7 @@
   --field: #ffffff;
   --hover: #f2f6fd;
   --code: #e9eff9;
+  --plate: #e3eaf7;
   --ink: #0b1230;
   --muted: #4c5a80;
   --line: #a9b8d8;
@@ -38,14 +39,13 @@
   --l0: #14803a;
   --l1: #1e5bff;
   --l2: #d81e2c;
-  --l3: #b87700;
+  --l3: #a46a00;
   --l4: #7b3fc4;
   --l5: #00808a;
   --l6: #c2257f;
   --l7: #7d5532;
-  --l-other: #7886a8;
+  --l-other: #68759a;
   --on-line: #ffffff;
-  --signal: #ffffff;
 
   --sans: "Figtree", system-ui, sans-serif;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, monospace;
@@ -66,6 +66,7 @@
   --field: #0e1848;
   --hover: #111b4b;
   --code: #18245a;
+  --plate: #2c3b82;
   --ink: #ffffff;
   --muted: #abb8e2;
   --line: #4a5b9e;
@@ -92,7 +93,6 @@
   --l7: #cfa171;
   --l-other: #7f8cba;
   --on-line: #0a1238;
-  --signal: #0a1238;
 }
 
 * { box-sizing: border-box; }
@@ -175,25 +175,33 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 @media (max-width: 1240px) and (min-width: 901px) {
   .panes { grid-template-columns: 236px minmax(0, 1fr) 300px; }
   :root { --gutter: 92px; }
+  .bay .strip { grid-template-columns: 48px minmax(0, 1fr); }
+  .bay .strip .num { grid-row: span 2; }
+  .bay .strip > .side { grid-column: 2; max-width: none; flex-direction: row; flex-wrap: wrap; gap: 0 10px; padding: 0 12px 9px; text-align: left; }
+  .bay .strip .side .held { flex-basis: 100%; }
 }
 
 /* ---------- the network ---------- */
 /* Between the column grounds and the text: rows and labels sit above it, both grounds below. */
 .net { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: hidden; }
 .net path { stroke: var(--c); stroke-width: 6.5; fill: none; transition: opacity 180ms var(--ease-out); }
-.net .casing { stroke: var(--bg); stroke-width: 9; }
-.net .signal { stroke: var(--signal); stroke-width: 3; }
-.net.tracing g:not(.traced) path { opacity: 0.14; }
+.net .casing { stroke-linecap: butt; stroke: var(--bg); stroke-width: 9; }
+.net .shade { stroke: #0b1230; stroke-width: 6.5; }
+.net .beam { stroke: #ffffff; stroke-width: 3; }
+.stop > * { transition: opacity 180ms var(--ease-out); }
+.tracing #net-lines g:not(.traced) .line, .tracing .stop:not(.traced) > * { opacity: 0.14; }
 .stop { position: absolute; left: calc(-1 * var(--gutter)); top: 0; width: var(--gutter); height: 1px; overflow: visible; pointer-events: none; }
 .stop circle { transform-box: fill-box; transform-origin: center; }
 .stop .station { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }
-.stop .halt { fill: var(--c); stroke: var(--bg); stroke-width: 2; }
+.stop .halt { fill: #ffffff; stroke: none; }
 .stop .branch { stroke: var(--c); stroke-width: 4; }
 
 /* ---------- agents ---------- */
 .roster, .bay { overflow-y: auto; min-height: 0; padding: 18px; background: var(--side); scrollbar-color: var(--scroll) transparent; }
 .roster { scrollbar-width: none; }
 .roster::-webkit-scrollbar { display: none; }
+/* The list goes on below: its lower edge fades out. */
+.roster::after { content: ""; display: block; position: sticky; bottom: -18px; z-index: 3; height: 44px; background: linear-gradient(transparent, var(--side)); pointer-events: none; }
 .rack > *, .setup { position: relative; z-index: 2; }
 .rack + .rack { margin-top: 26px; }
 .rack h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
@@ -209,11 +217,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   background: var(--c); color: var(--on-line); font-size: 15px; font-weight: 800; line-height: 1;
 }
 .agent .name { font-weight: 700; line-height: 1.25; padding-top: 5px; overflow-wrap: anywhere; }
-.agent .state { font-size: 13px; color: var(--muted); }
 .agent.listening .state { color: var(--go); font-weight: 700; }
 .agent.waiting .state { color: var(--hot-text); font-weight: 700; }
-.agent .status {
-  font-size: 13px; line-height: 1.35; color: var(--muted);
+.agent .about {
+  font-size: 13px; line-height: 1.4; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 /* Not seen for a while: the roundel is only a ring, as on a map where a line does not run. */
@@ -374,7 +381,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- tasks and locks ---------- */
 /* A card whose number plate carries the line ink of whoever holds it. Unassigned: an outlined plate. */
 .strip {
-  --c: var(--code);
+  --c: var(--plate);
   display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; min-height: 60px; margin-bottom: 8px;
   background: var(--card); border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden;
 }
@@ -382,8 +389,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .strip:not([data-ink]) .num { color: var(--ink); }
 .strip.lock .num { font-size: 13px; line-height: 1.15; overflow-wrap: anywhere; }
 .strip.done { min-height: 52px; }
-.strip.done .num { background: var(--code); color: var(--muted); }
-.strip.failed .num { background: var(--code); color: var(--hot-text); }
+.strip.done .num { background: var(--plate); color: var(--muted); }
+.strip.failed .num { background: var(--plate); color: var(--hot-text); }
 .strip > div { padding: 9px 12px; min-width: 0; }
 .strip .title { font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .strip .sub { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -433,14 +440,15 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   .top-right { gap: 8px; }
   .mark { padding: 13px 0 9px; font-size: 21px; }
   .tabs { order: 3; flex-basis: 100%; margin: 0 -12px; padding: 2px 10px 8px; }
-  .who span, .live span { display: none; }
+  .who span, .live[data-state="live"] span { display: none; }
   .who input { width: 92px; }
   .panes { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .switch { grid-row: 1; display: flex; background: var(--shell); padding: 0 12px 9px; gap: 4px; }
   .switch button { flex: 1; min-height: 38px; padding: 6px; border: 0; border-radius: var(--r); background: transparent; color: var(--shell-muted); font-weight: 600; }
   .switch button[aria-selected="true"] { background: var(--shell-raised); color: var(--shell-text); }
   .transcript, .sides { grid-column: 1; grid-row: 2; }
-  .sides { display: block; overflow-y: auto; min-height: 0; padding-bottom: 24px; background: var(--side); }
+  .sides { display: block; overflow-y: auto; min-height: 0; padding-bottom: 24px; background: var(--side); scrollbar-color: var(--scroll) transparent; }
+  .roster::after { display: none; }
   .roster, .bay { overflow: visible; padding: 16px 14px 8px; }
   .setup { display: none; }
   .agent { padding-right: 0; }

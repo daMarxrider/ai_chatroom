@@ -6,6 +6,8 @@ import { state, findMessage } from "./store.js";
 import { $, reducedMotion } from "./util.js";
 
 const INKS = 8; // --l0 ... --l7 in style.css
+const LANES = 7; // lines side by side, one fewer than inks; the rest share a grey one
+const PHONE_LANES = 4;
 const KEY = "sb.lines";
 const PHONE = matchMedia("(max-width: 900px)");
 const BEND = 12; // size of a 45 degree bend
@@ -18,6 +20,7 @@ let lanes = new Map(); // agent -> x in the gutter
 let otherX = null; // x of the shared grey line, if anyone needs it
 let layoutKey = "";
 let queued = false;
+let traced = null; // agent under the pointer
 
 function svg(tag, attrs) {
   const node = document.createElementNS(SVG, tag);
@@ -27,20 +30,16 @@ function svg(tag, attrs) {
 
 // ---- colours ------------------------------------------------------------------------
 
-/** The busiest agents get an ink each, their earlier one if it is free; the others share the grey.
-    What is already on the page is recoloured. */
+/** The busiest agents get an ink each and keep it while they are among them; later they get their
+    earlier one back if it is free. The others share the grey. The page is recoloured to match. */
 function assignInks(names) {
   const now = new Map();
-  const wanted = names.slice(0, INKS);
-  for (const name of wanted) {
-    const ink = remembered.get(name);
-    if (ink !== undefined && ![...now.values()].includes(ink)) now.set(name, ink);
-  }
-  for (const name of wanted) {
-    if (now.has(name)) continue;
-    const used = [...now.values()];
-    now.set(name, [...Array(INKS).keys()].find((ink) => !used.includes(ink)));
-  }
+  const give = (name, ink) => {
+    if (ink !== undefined && !now.has(name) && ![...now.values()].includes(ink)) now.set(name, ink);
+  };
+  for (const name of names) give(name, inks.get(name));
+  for (const name of names) give(name, remembered.get(name));
+  for (const name of names) for (let ink = 0; ink < INKS; ink += 1) give(name, ink);
   if (now.size === inks.size && [...now].every(([name, ink]) => inks.get(name) === ink)) return;
   inks = now;
   for (const [name, ink] of now) {
@@ -77,20 +76,14 @@ function byRelevance(posts) {
   );
 }
 
-/** Which agents get a lane of their own, in list order: lines leaving the list then nest, not cross. */
-function pickLanes(names, posts) {
-  const best = names
-    .filter((n) => (inks.has(n) || isPerson(n)) && (!PHONE.matches || posts.has(n)))
-    .slice(0, PHONE.matches ? 4 : 7);
-  const rank = (n) => (roster.includes(n) ? roster.indexOf(n) : roster.length + best.indexOf(n));
-  return best.sort((a, b) => rank(a) - rank(b));
-}
-
 function layOut() {
   const posts = lastPosts();
-  const names = byRelevance(posts);
-  assignInks(names.filter((n) => !isPerson(n)));
-  const picked = pickLanes(names, posts);
+  const top = byRelevance(posts).slice(0, LANES);
+  assignInks(top.filter((n) => !isPerson(n)));
+  const picked = PHONE.matches ? top.filter((n) => posts.has(n)).slice(0, PHONE_LANES) : top;
+  // In list order: lines leaving the list then nest instead of crossing.
+  const rank = (n) => (roster.includes(n) ? roster.indexOf(n) : roster.length + top.indexOf(n));
+  picked.sort((a, b) => rank(a) - rank(b));
   const gutter = parseFloat(getComputedStyle($("#panes")).getPropertyValue("--gutter"));
   const needOther = [...posts.keys()].some((n) => !picked.includes(n));
   const slots = picked.length + (needOther ? 1 : 0);
@@ -102,6 +95,7 @@ function layOut() {
 }
 
 const laneX = (name) => lanes.get(name) ?? otherX;
+const laneInk = (name) => (lanes.has(name) ? inkOf(name) : "var(--l-other)");
 
 // ---- the fixed lines ----------------------------------------------------------------
 
@@ -132,30 +126,28 @@ function measure() {
   };
 }
 
-/** Every line runs through from top to bottom, over the lines that come in from the list. */
+/** Every line runs through from top to bottom; the lines that come in from the list cross over. */
 function drawNet() {
   const box = measure();
-  const feeders = [];
   const trunks = [];
-  const bends = [];
-  const group = (name, ink, ...paths) => {
+  const feeders = [];
+  const group = (name, ink, d, edge = d) => {
     const g = svg("g", { "data-line": name, style: `--c:${ink}` });
-    g.append(...paths.map(([cls, d]) => svg("path", { class: cls, d })));
+    g.append(svg("path", { class: "casing", d: edge }), svg("path", { class: "line", d }));
     return g;
   };
   const add = (name, laneAt, ink) => {
     const x = box.main + laneAt;
     const y = name ? joinAt(name, box) : null;
-    const trunk = [["casing", `M${x} ${box.logTop}V${box.bottom}`], ["line", `M${x} ${box.logTop}V${box.bottom}`]];
-    if (y !== null) {
-      feeders.push(group(name, ink, ["line", `M${box.start} ${y}H${x - BEND}`]));
-      bends.push(group(name, ink, ["line", `M${x - BEND - 1} ${y}H${x - BEND}L${x} ${y + BEND}`]));
-    }
-    trunks.push(group(name, ink, ...trunk));
+    trunks.push(group(name, ink, `M${x} ${box.logTop}V${box.bottom}`));
+    if (y === null) return;
+    // The casing ends before the line joins its trunk, or it would cut into it.
+    const run = `M${box.start} ${y}H${x - BEND}`;
+    feeders.push(group(name, ink, `${run}L${x} ${y + BEND}`, `${run}l${BEND / 2} ${BEND / 2}`));
   };
   if (otherX !== null) add("", otherX, "var(--l-other)");
   for (const [name, x] of lanes) add(name, x, inkOf(name));
-  $("#net").replaceChildren(...feeders, ...trunks, ...bends);
+  $("#net-lines").replaceChildren(...trunks, ...feeders);
 }
 
 // ---- stations -----------------------------------------------------------------------
@@ -176,8 +168,8 @@ function paintRow(row) {
     parts.push(svg("path", { class: "branch", d: `M${from} ${y - rise - 9}L${x} ${y - 9}V${y}` }));
   }
   const small = row.classList.contains("sys") || row.classList.contains("cont");
-  parts.push(svg("circle", { class: small ? "halt" : "station", cx: x, cy: y, r: small ? 4.5 : row.classList.contains("to-me") ? 8 : 6 }));
-  mark.style.setProperty("--c", inkOf(msg.author));
+  parts.push(svg("circle", { class: small ? "halt" : "station", cx: x, cy: y, r: small ? (PHONE.matches ? 1.6 : 2.3) : row.classList.contains("to-me") ? 8 : 6 }));
+  mark.style.setProperty("--c", laneInk(msg.author));
   mark.replaceChildren(...parts);
 }
 
@@ -192,6 +184,7 @@ function paint() {
   for (const row of document.querySelectorAll("#msgs .msg")) {
     if (all || !row.querySelector(".stop")?.firstChild) paintRow(row);
   }
+  showTrace();
 }
 
 /** Redraw soon; many changes in one frame cost one drawing. */
@@ -223,14 +216,21 @@ export function signal(msg) {
     const stop = at.top + at.height / 2 - box.top;
     if (at.top < $("#log").getBoundingClientRect().top || stop > box.bottom) return;
     const feed = y === null ? `M${lane} ${begin}` : `M${box.start} ${y}H${lane - BEND}L${lane} ${begin}`;
-    const light = svg("path", { class: "signal", d: `${feed}V${stop}` });
-    $("#net").append(light);
-    const length = light.getTotalLength();
+    const light = svg("g", { class: "signal" });
+    const d = `${feed}V${stop}`;
+    light.append(svg("path", { class: "shade", d }), svg("path", { class: "beam", d }));
+    $("#net-signals").append(light);
+    const length = light.lastChild.getTotalLength();
     const tail = 42;
-    light.style.strokeDasharray = `${tail} ${length + tail * 2}`;
-    light
-      .animate([{ strokeDashoffset: tail }, { strokeDashoffset: -length }], { duration: 760, easing: "cubic-bezier(0.45, 0, 0.2, 1)" })
-      .finished.then(() => light.remove(), () => light.remove());
+    const runs = [...light.children].map((path) => {
+      path.style.strokeDasharray = `${tail} ${length + tail * 2}`;
+      return path.animate([{ strokeDashoffset: tail }, { strokeDashoffset: -length }], {
+        duration: 760,
+        easing: "cubic-bezier(0.45, 0, 0.2, 1)",
+        fill: "forwards",
+      }).finished;
+    });
+    Promise.allSettled(runs).then(() => light.remove());
     station.animate(
       [{ transform: "scale(1)" }, { transform: "scale(1.7)" }, { transform: "scale(1)" }],
       { duration: 420, delay: 680, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
@@ -238,11 +238,21 @@ export function signal(msg) {
   });
 }
 
-/** Pointing at an agent fades every other line. */
+/** Pointing at an agent fades every other line and its stations. */
+function showTrace() {
+  const on = traced !== null && lanes.has(traced);
+  $("#panes").classList.toggle("tracing", on);
+  if (!on) return;
+  for (const g of $("#net-lines").children) g.classList.toggle("traced", g.dataset.line === traced);
+  for (const row of document.querySelectorAll("#msgs .msg")) {
+    row.querySelector(".stop")?.classList.toggle("traced", row.dataset.ink === traced);
+  }
+}
+
 function trace(name) {
-  const net = $("#net");
-  net.classList.toggle("tracing", name !== null && lanes.has(name));
-  for (const g of net.children) g.classList?.toggle("traced", g.dataset.line === name);
+  if (name === traced) return;
+  traced = name;
+  showTrace();
 }
 
 export function initLines() {

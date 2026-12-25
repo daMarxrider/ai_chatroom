@@ -60,7 +60,7 @@ function isIdle(a, holding) {
 
 function agentStateText(a, rank) {
   if (isWaitingOnLock(a)) return `waiting · ${a.listening_on}`;
-  if (rank === 0) return `listening · ${a.listening_on}`;
+  if (rank === 0) return "listening";
   return `${duration(now() - a.last_seen)} ago`.replace("now ago", "just now");
 }
 
@@ -86,12 +86,16 @@ function agentNode(a) {
       class: cls.join(" "),
       dataset: { agent: a.name, ink: a.name },
       style: `--c:${inkOf(a.name)}`,
-      title: rank === 0 ? "Blocked in sb wait: reachable right now" : null,
+      title: rank === 0 ? `Listening on ${a.listening_on}: reachable right now` : a.status || null,
     },
     h("span", { class: "roundel", "aria-hidden": "true" }, initial(a.name)),
     h("span", { class: "name" }, breakable(a.name)),
-    h("span", { class: "state" }, a.is_human ? `human · ${stateText}` : stateText),
-    a.status ? h("span", { class: "status" }, a.status) : null,
+    h(
+      "span",
+      { class: "about" },
+      h("span", { class: "state" }, a.is_human ? `human · ${stateText}` : stateText),
+      a.status ? ` · ${a.status}` : null,
+    ),
   );
 }
 
