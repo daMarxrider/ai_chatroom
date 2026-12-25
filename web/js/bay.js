@@ -1,10 +1,12 @@
-// The strip bay: agents, task racks (open / claimed / done) and locks.
+// Agents, tasks (open / claimed / done) and locks.
 
 import { state, taskAction, releaseLock } from "./store.js";
-import { $, h, icon, duration, now, richText, firstLine } from "./util.js";
+import { $, h, icon, duration, now, richText, firstLine, reducedMotion } from "./util.js";
+import { inkOf, setRoster } from "./lines.js";
 
 const DONE_SHOWN = 6;
-const HELD_FULL = 1800; // a claim held this long draws a full-length pencil stroke
+const HELD_FULL = 1800; // a claim held this long has run its line to the end
+const LOCK_ENDING = 120; // seconds left from which a lock's time is marked
 const expanded = new Set(); // strip keys currently open
 const busy = new Set(); // strip keys with a request in flight
 const errors = new Map(); // strip key -> error text
@@ -62,6 +64,16 @@ function agentStateText(a, rank) {
   return `${duration(now() - a.last_seen)} ago`.replace("now ago", "just now");
 }
 
+/** The letter on an agent's roundel: its project, since many agents share a machine. */
+function initial(name) {
+  return (name.split(":").pop().match(/[a-z0-9]/i) || name)[0].toUpperCase();
+}
+
+/** Long names may wrap after the machine and between words. */
+function breakable(name) {
+  return name.split(/(?<=[:/-])/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part]));
+}
+
 function agentNode(a) {
   const rank = agentRank(a);
   const cls = ["agent", ["listening", "online", "offline"][rank]];
@@ -70,17 +82,23 @@ function agentNode(a) {
   const stateText = agentStateText(a, rank);
   return h(
     "li",
-    { class: cls.join(" "), title: rank === 0 ? "Blocked in sb wait: reachable right now" : null },
-    h("span", { class: "lamp", "aria-hidden": "true" }),
-    h("span", { class: "name" }, a.name, a.is_human ? h("span", { class: "human-tag" }, " · human") : null),
-    h("span", { class: "state" }, stateText),
+    {
+      class: cls.join(" "),
+      dataset: { agent: a.name, ink: a.name },
+      style: `--c:${inkOf(a.name)}`,
+      title: rank === 0 ? "Blocked in sb wait: reachable right now" : null,
+    },
+    h("span", { class: "roundel", "aria-hidden": "true" }, initial(a.name)),
+    h("span", { class: "name" }, breakable(a.name)),
+    h("span", { class: "state" }, a.is_human ? `human · ${stateText}` : stateText),
     a.status ? h("span", { class: "status" }, a.status) : null,
   );
 }
 
 function renderAgents() {
   const agents = [...state.agents.values()].sort(
-    (a, b) => agentRank(a) - agentRank(b) || b.last_seen - a.last_seen,
+    // By name within a group: sorted by last contact, the list and its lines would never sit still.
+    (a, b) => agentRank(a) - agentRank(b) || a.is_human - b.is_human || a.name.localeCompare(b.name),
   );
   const holding = holders();
   const active = agents.filter((a) => !isIdle(a, holding));
@@ -96,6 +114,7 @@ function renderAgents() {
   } else {
     list.replaceChildren(...shown.map(agentNode));
   }
+  setRoster(shown.map((a) => a.name));
   const listening = agents.filter((a) => agentRank(a) === 0).length;
   $("#n-agents").textContent = listening ? `${listening} listening` : `${active.length}`;
   const more = $("#agents-more");
@@ -106,24 +125,25 @@ function renderAgents() {
 
 // ---- task strips ------------------------------------------------------------------
 
-/** Pencil stroke length: log-ish so the first minutes register, full at HELD_FULL. */
+/** How far the line has run: log-ish so the first minutes register, full at HELD_FULL. */
 function heldWidth(held) {
   const frac = Math.log1p(held / 60) / Math.log1p(HELD_FULL / 60);
   return Math.round(Math.max(10, Math.min(100, frac * 100)));
 }
 
-/** "WAITING · lock gpu" in pencil when the claimer is blocked on a lock or a reply. */
+/** "waiting · lock gpu" when the claimer is blocked on a lock or a reply. */
 function waitingNote(name) {
   const agent = state.agents.get(name);
   if (!agent || !isListening(agent)) return null;
-  return h("span", { class: "pen" }, `waiting · ${agent.listening_on}`);
+  return h("span", { class: "wait" }, `waiting · ${agent.listening_on}`);
 }
 
-/** Pushed out of line: only strips the owner should act on or look at now. */
+/** Marked: only tasks the owner should act on or look at now. */
 function needsOwner(task) {
   const t = task.task;
   if (t.status === "open" && t.assignee === state.me) return true;
-  return t.status === "claimed" && Boolean(waitingNote(t.claimed_by));
+  const holder = state.agents.get(t.claimed_by);
+  return t.status === "claimed" && Boolean(holder && isWaitingOnLock(holder));
 }
 
 function sideNode(task) {
@@ -243,7 +263,7 @@ function toggle(key) {
   renderBay();
 }
 
-function stripShell(key, cls, parts, { tag = "li", onOpen } = {}) {
+function stripShell(key, cls, parts, { tag = "li", onOpen, holder = null } = {}) {
   const open = expanded.has(key) && !onOpen;
   const activate = onOpen || (() => toggle(key));
   return h(
@@ -253,7 +273,8 @@ function stripShell(key, cls, parts, { tag = "li", onOpen } = {}) {
       role: "button",
       tabindex: "0",
       "aria-expanded": onOpen ? null : String(open),
-      dataset: { key },
+      dataset: holder ? { key, ink: holder } : { key },
+      style: holder ? `--c:${inkOf(holder)}` : null,
       onclick: activate,
       onkeydown: (e) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
@@ -277,7 +298,7 @@ export function taskStrip(task, { compact = false, onOpen } = {}) {
   ];
   if (!compact && expanded.has(key)) parts.push(taskDetail(key, task));
   const cls = !compact && needsOwner(task) ? `${t.status} cocked` : t.status;
-  return stripShell(key, cls, parts, compact ? { tag: "div", onOpen } : {});
+  return stripShell(key, cls, parts, { ...(compact ? { tag: "div", onOpen } : {}), holder: t.claimed_by || t.assignee });
 }
 
 // ---- locks ------------------------------------------------------------------------
@@ -288,7 +309,7 @@ function lockStrip(lock) {
   const parts = [
     h("span", { class: "num" }, lock.name),
     h("div", {}, h("span", { class: "title" }, lock.note || "held"), h("span", { class: "sub" }, `held by ${lock.holder}`)),
-    h("div", { class: "side" }, h("span", { class: "pen" }, `${duration(left)} left`.replace("now left", "expiring")), h("span", {}, `since ${duration(now() - lock.acquired_at)}`)),
+    h("div", { class: "side" }, h("span", left < LOCK_ENDING ? { class: "pen" } : {}, `${duration(left)} left`.replace("now left", "expiring")), h("span", {}, `since ${duration(now() - lock.acquired_at)}`)),
   ];
   if (expanded.has(key)) {
     parts.push(
@@ -301,7 +322,7 @@ function lockStrip(lock) {
       ),
     );
   }
-  return stripShell(key, "lock", parts);
+  return stripShell(key, "lock", parts, { holder: lock.holder });
 }
 
 // ---- racks + motion -------------------------------------------------------------------
@@ -323,7 +344,7 @@ function renderRacks() {
   const done = by(["done", "failed"]).sort((a, b) => b.task.updated_at - a.task.updated_at);
   const shownDone = showAllDone ? done : done.slice(0, DONE_SHOWN);
 
-  fillRack("open", open.map((t) => taskStrip(t)), emptyRack("No open tasks. Create one with the Task switch below the transcript, or ", 'sb task "…"'));
+  fillRack("open", open.map((t) => taskStrip(t)), emptyRack("No open tasks. Create one with the Task switch below the messages, or ", 'sb task "…"'));
   fillRack("claimed", claimed.map((t) => taskStrip(t)), emptyRack("Nobody is working on a task right now."));
   fillRack("done", shownDone.map((t) => taskStrip(t)), emptyRack("Finished tasks land here with their result."));
   $("#n-open").textContent = open.length;
@@ -349,7 +370,7 @@ function snapshot() {
 
 /** Strips that changed rack slide from their old position (they keep their identity). */
 function slide(before) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (reducedMotion()) return;
   for (const el of document.querySelectorAll(".bay .strip[data-key]")) {
     const old = before.get(el.dataset.key);
     if (!old) continue;
@@ -358,7 +379,7 @@ function slide(before) {
     const dy = old.top - r.top;
     if (Math.abs(dy) < 2 && Math.abs(dx) < 2) continue;
     el.animate(
-      [{ transform: `translate(${dx}px, ${dy}px)`, boxShadow: "0 10px 24px rgb(0 0 0 / 0.35)" }, { transform: "none" }],
+      [{ transform: `translate(${dx}px, ${dy}px)`, boxShadow: "0 12px 28px rgb(11 18 48 / 0.3)" }, { transform: "none" }],
       { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
     );
   }

@@ -3,6 +3,7 @@
 import { state, findMessage } from "./store.js";
 import { $, h, icon, clock, dayLabel, richText, markdown, firstLine } from "./util.js";
 import { taskStrip } from "./bay.js";
+import { inkOf, refresh, signal } from "./lines.js";
 
 const GROUP_GAP = 5 * 60; // seconds: consecutive posts by one author within this merge visually
 const STATUS_LABEL = { claim: "claimed", done: "done", fail: "failed", release: "released", reopen: "reopened" };
@@ -261,17 +262,26 @@ function messageNode(msg, prev) {
   const sys = msg.meta?.task && (msg.kind === "status" || msg.kind === "result");
   const classes = ["msg", `kind-${msg.kind}`];
   if (sys) classes.push("sys");
-  if (msg.id !== dividerId && continues(prev, msg)) classes.push("cont");
+  if (msg.id !== dividerId && !isForMe(msg) && continues(prev, msg)) classes.push("cont");
   if (isForMe(msg)) classes.push("to-me");
   return h(
     "li",
-    { class: classes.join(" "), dataset: { id: msg.id }, id: `m${msg.id}`, onclick: selectRow },
+    { class: classes.join(" "), dataset: { id: msg.id, ink: msg.author }, id: `m${msg.id}`, onclick: selectRow, style: `--c:${inkOf(msg.author)}` },
+    stopNode(),
     sys ? null : metaNode(msg),
     !sys && msg.reply_to ? replyLine(msg) : null,
     sys ? systemBody(msg) : bodyNode(msg),
     threadCount(msg),
     actionsNode(msg),
   );
+}
+
+/** The message's place on its author's line; lines.js draws the station into it. */
+function stopNode() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "stop");
+  svg.setAttribute("aria-hidden", "true");
+  return svg;
 }
 
 /** Touch screens have no hover: a tap on a row selects it and reveals its reply/copy actions. */
@@ -316,6 +326,7 @@ export function renderLog() {
   list.replaceChildren();
   if (!messages.length) list.append(emptyNode(state.current));
   messages.forEach((m, i) => appendMessage(list, m, messages[i - 1]));
+  refresh();
 }
 
 /** Rebuild the log with the message at the top of the view staying where it is. */
@@ -348,6 +359,8 @@ export function addMessage(msg) {
   const list = $("#msgs");
   list.querySelector(".empty-log")?.remove();
   appendMessage(list, msg, messages[messages.length - 2]);
+  refresh();
+  signal(msg);
   if (stick) {
     if (!wasAtBottom) hooks.onLeap(msg.id);
     scrollToBottom();
@@ -362,6 +375,7 @@ export function updateMessage(msg) {
   const messages = state.messages.get(msg.channel) || [];
   const i = messages.findIndex((m) => m.id === msg.id);
   node.replaceWith(messageNode(msg, messages[i - 1]));
+  refresh();
 }
 
 /** Scroll to a message and highlight it briefly. */

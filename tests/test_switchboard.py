@@ -756,7 +756,7 @@ class AuthTest(ServerCase):
 
     def test_dot_dot_paths_are_not_public(self):
         self.setup_password()
-        self.assertEqual(self.raw_get("/fonts/barlow-400-latin.woff2")[0], 200)
+        self.assertEqual(self.raw_get("/fonts/figtree-latin.woff2")[0], 200)
         self.assertEqual(self.raw_get("/fonts/../index.html"), (302, "/login"))
         self.assertEqual(self.raw_get("/fonts/x/../../app.js"), (302, "/login"))
 

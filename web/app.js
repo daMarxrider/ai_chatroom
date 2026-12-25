@@ -1,4 +1,4 @@
-// Switchboard web UI: wires the store, the transcript and the strip bay together.
+// Switchboard web UI: wires the store, the messages, the task column and the lines together.
 
 import * as store from "./js/store.js";
 import { state } from "./js/store.js";
@@ -6,6 +6,7 @@ import * as unread from "./js/unread.js";
 import { $, h, icon, NAME_RE, CHANNEL_RE, firstLine } from "./js/util.js";
 import * as tr from "./js/transcript.js";
 import { initBay, renderBay, revealTask } from "./js/bay.js";
+import { initLines, refresh as refreshLines } from "./js/lines.js";
 
 let replyTo = null;
 
@@ -34,6 +35,7 @@ function setPane(which) {
   $("#panes").dataset.show = which;
   $("#show-transcript").setAttribute("aria-selected", String(which === "transcript"));
   $("#show-bay").setAttribute("aria-selected", String(which === "bay"));
+  refreshLines();
 }
 
 /** The Transcript button on phones: also place the log if that could not happen while hidden. */
@@ -579,7 +581,7 @@ function landOnNews() {
   return true;
 }
 
-/** On phones, bring the transcript forward unless a form in the strip bay is open. */
+/** On phones, bring the transcript forward unless a form in the task column is open. */
 function showNews() {
   if (!viewParam && !document.querySelector(".strip-form")) setPane("transcript");
 }
@@ -660,6 +662,7 @@ async function start() {
     onJumpToEnd: () => (skipped = null),
   });
   initBay({ onOpenThread: (task) => jumpTo(task.id), toast });
+  initLines();
   initComposer();
   initTheme();
   initMe();
