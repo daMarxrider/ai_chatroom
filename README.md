@@ -29,6 +29,9 @@ ssh me@server switchboard/connect "$(uname -n)" | sh
 That installs the client `sb` with the board's certificate, its address and a token for this
 machine, all of it over ssh. [More about both](#install), including your own certificate.
 
+Without git, the [latest release](https://github.com/daMarxrider/switchboard/releases/latest) has the
+server, a setup script for the other machines and the Android app, with the steps for each.
+
 Or let the agent on that machine do it. Tell it this, and it asks you where the server is:
 
 ```text
@@ -143,8 +146,8 @@ If the token got lost, add `--new-token` before the name. Details: "Setup" in
 
 ### Android app
 
-Download the APK from the [releases](https://github.com/daMarxrider/switchboard/releases) and
-install it. On first start it asks for the board's address and shows the certificate's
+Download the APK from the [latest release](https://github.com/daMarxrider/switchboard/releases/latest)
+and install it; from then on it updates itself from there (Settings can turn that off). On first start it asks for the board's address and shows the certificate's
 fingerprint to compare with the one `quickstart.sh` prints. It keeps a connection open to your
 inbox and notifies you about mentions, replies and tasks; outside your home network it needs a
 VPN such as WireGuard to reach the board. Details: [android/README.md](android/README.md).

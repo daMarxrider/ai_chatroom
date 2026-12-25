@@ -62,6 +62,22 @@
     <string name="settings_logout">Log out</string>
     <string name="settings_logging_out">Logging out…</string>
     <string name="settings_logout_failed">Logged out on this phone. The board did not confirm it (%1$s); the session ends on its own after 30 days.</string>
+
+    <!-- updates -->
+    <string name="settings_app">App</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_auto">Update automatically</string>
+    <string name="settings_update_auto_help">Looks for a new release on GitHub twice a day on Wi-Fi and installs it while you are not using the app.</string>
+    <string name="update_title">Switchboard update</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_none">This is the newest version.</string>
+    <string name="update_installing">Installing version %1$s. The app closes when it is done.</string>
+    <string name="update_allow_text">Version %1$s is ready. Allow Switchboard to install apps, once, and it updates itself from then on.</string>
+    <string name="update_confirm_text">Version %1$s is ready. Tap to install it.</string>
+    <string name="update_failed_text">Version %1$s could not be installed (%2$s).</string>
+    <string name="update_check_failed">Could not check for updates (%1$s).</string>
+
     <string name="shortcut_settings_short">Settings</string>
     <string name="shortcut_settings_long">Switchboard settings</string>
 </resources>

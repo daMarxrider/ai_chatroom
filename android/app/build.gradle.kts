@@ -9,6 +9,9 @@ kotlin {
 // -Psb.webdebug=true: allow Chrome DevTools on the WebView (tests only; off for real installs)
 val webDebug = (findProperty("sb.webdebug") as String?) == "true"
 
+// -Psb.updatesUrl=http://10.0.2.2:8000: take updates from a test server instead of GitHub
+val testUpdatesUrl = findProperty("sb.updatesUrl") as String?
+
 // Release version from the tag (scripts/release-apk.sh): -Psb.versionName=1.2.3 -Psb.versionCode=1002003.
 // Release APKs are built unsigned and signed locally by that script; no key is used here.
 val releaseVersionName = findProperty("sb.versionName") as String?
@@ -25,6 +28,8 @@ android {
         versionCode = releaseVersionCode ?: 1
         versionName = releaseVersionName ?: "0.1.0-dev"
         buildConfigField("boolean", "WEB_DEBUG", webDebug.toString())
+        buildConfigField("String", "UPDATES_URL", "\"${testUpdatesUrl ?: "https://github.com/daMarxrider/switchboard"}\"")
+        manifestPlaceholders["cleartext"] = (testUpdatesUrl != null).toString()
     }
 
     buildTypes {

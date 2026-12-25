@@ -89,6 +89,16 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(KEY_ASKED_BATTERY, false)
         set(v) = raw.edit().putBoolean(KEY_ASKED_BATTERY, v).apply()
 
+    /** Whether the app installs new releases by itself. */
+    var autoUpdate: Boolean
+        get() = raw.getBoolean(KEY_AUTO_UPDATE, true)
+        set(v) = raw.edit().putBoolean(KEY_AUTO_UPDATE, v).apply()
+
+    /** The version the owner was already asked or told about; the background check leaves it alone. */
+    var handledUpdate: String?
+        get() = raw.getString(KEY_HANDLED_UPDATE, null)
+        set(v) = raw.edit().putString(KEY_HANDLED_UPDATE, v).apply()
+
     /**
      * Switch to [uri], trusting [fingerprint] (null: Android trusts the certificate). A different
      * board starts over: no session, no inbox position.
@@ -115,6 +125,8 @@ class Prefs(context: Context) {
         const val KEY_ME = "me"
         const val KEY_CURSOR = "cursor"
         const val KEY_ASKED_BATTERY = "asked_battery"
+        const val KEY_AUTO_UPDATE = "auto_update"
+        const val KEY_HANDLED_UPDATE = "handled_update"
     }
 }
 
