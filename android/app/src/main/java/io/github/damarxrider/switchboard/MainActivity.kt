@@ -83,7 +83,10 @@ class MainActivity : Activity() {
             }
         }
 
-        if (savedInstanceState == null) web.loadUrl(urlFor(intent)) else web.restoreState(savedInstanceState)
+        // After Android killed the app in the background, start afresh as well: the restored URL
+        // would name the last channel, but the web UI picks the one with the first unread message.
+        // The old intent may still carry a notification from back then.
+        web.loadUrl(urlFor(if (savedInstanceState == null) intent else null))
         askPermissions()
         InboxService.start(this)
     }
@@ -114,11 +117,6 @@ class MainActivity : Activity() {
         web.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        web.saveState(outState)
     }
 
     @Deprecated("startActivityForResult is enough for the one file chooser")
