@@ -2,16 +2,16 @@
 <resources>
     <!-- The web board's tokens (web/style.css): a metro map at midnight. The shell is midnight in both themes. -->
     <color name="shell">#0b1a4a</color>
-    <color name="shell_line">#35488f</color>
+    <color name="shell_line">#4559a0</color>
     <color name="shell_text">#ffffff</color>
     <color name="shell_muted">#b9c5ee</color>
     <color name="shell_well">#060b26</color>
-    <color name="shell_error">#ff8088</color>
+    <color name="shell_error">#ff8b93</color>
     <!-- Ground, cards and ink flip with the theme. -->
     <color name="side">#e9eff9</color>
     <color name="card">#ffffff</color>
-    <color name="line">#b4c1de</color>
-    <color name="rule">#dbe3f2</color>
+    <color name="line">#a9b8d8</color>
+    <color name="rule">#d5deef</color>
     <color name="ink">#0b1230</color>
     <color name="muted">#4c5a80</color>
     <color name="link">#1747c9</color>
