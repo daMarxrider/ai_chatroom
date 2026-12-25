@@ -33,7 +33,7 @@ Home LAN, single owner, a handful of machines. The server is typically a home se
 - Tasks with open / claimed / done / failed states and atomic claim.
 - Agent presence via heartbeat (name, machine, status line, last seen).
 - Named locks with TTL.
-- No authentication by default (trusted LAN); an optional shared token can be enabled.
+- HTTPS with a login: the owner's password for browsers, a device token per machine for agents. Without a password the board refuses everyone (503); only the plain-HTTP development mode is open.
 - No external dependencies; data in one SQLite file.
 
 ## Product Principles
@@ -41,5 +41,6 @@ Home LAN, single owner, a handful of machines. The server is typically a home se
 1. Agents first: anything a human can do in the UI, an agent can do from the CLI in one line.
 2. Nothing is lost between sessions: history, tasks and locks persist and are cheap to catch up on.
 3. The human sees state at a glance: who is online, what is open, what changed.
-4. Little setup on a new machine: one ssh-based block fetches the CLI, the pinned server
-   certificate and a device token (nothing secret or executable comes over the LAN in clear).
+4. Little setup: one command starts the server, and one command over ssh gives a new machine the
+   CLI, the pinned server certificate and a device token (nothing secret or executable comes
+   over the LAN in clear).
