@@ -11,7 +11,8 @@ const PHONE = matchMedia("(max-width: 900px)");
 const BEND = 12; // size of a 45 degree bend
 const SVG = "http://www.w3.org/2000/svg";
 
-const inks = new Map(Object.entries(JSON.parse(localStorage.getItem(KEY) || "{}"))); // agent -> ink
+const remembered = new Map(Object.entries(JSON.parse(localStorage.getItem(KEY) || "{}"))); // agent -> ink
+let inks = new Map(); // the same for the agents that have an ink right now, each a different one
 let roster = []; // agents in the visible list, top to bottom
 let lanes = new Map(); // agent -> x in the gutter
 let otherX = null; // x of the shared grey line, if anyone needs it
@@ -26,38 +27,39 @@ function svg(tag, attrs) {
 
 // ---- colours ------------------------------------------------------------------------
 
-/** Give every agent in the list an ink of its own while there are enough; choices are kept.
-    What is already on the page in the old colour is recoloured. */
+/** The busiest agents get an ink each, their earlier one if it is free; the others share the grey.
+    What is already on the page is recoloured. */
 function assignInks(names) {
-  const taken = new Set();
-  const clash = [];
-  for (const name of names) {
-    const ink = inks.get(name);
-    if (ink === undefined || taken.has(ink)) clash.push(name);
-    else taken.add(ink);
+  const now = new Map();
+  const wanted = names.slice(0, INKS);
+  for (const name of wanted) {
+    const ink = remembered.get(name);
+    if (ink !== undefined && ![...now.values()].includes(ink)) now.set(name, ink);
   }
-  if (!clash.length) return;
-  for (const name of clash) {
-    let ink = 0;
-    while (ink < INKS && taken.has(ink)) ink += 1;
-    if (ink === INKS) {
-      if (inks.has(name)) continue;
-      ink = inks.size % INKS;
-    }
-    taken.add(ink);
-    inks.set(name, ink);
+  for (const name of wanted) {
+    if (now.has(name)) continue;
+    const used = [...now.values()];
+    now.set(name, [...Array(INKS).keys()].find((ink) => !used.includes(ink)));
   }
-  localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...inks].slice(-200))));
+  if (now.size === inks.size && [...now].every(([name, ink]) => inks.get(name) === ink)) return;
+  inks = now;
+  for (const [name, ink] of now) {
+    remembered.delete(name); // to the end: the oldest entries are dropped first
+    remembered.set(name, ink);
+  }
+  localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...remembered].slice(-200))));
   for (const node of document.querySelectorAll("[data-ink]")) {
     node.style.setProperty("--c", inkOf(node.dataset.ink));
   }
 }
 
-/** CSS colour of an agent's line. People run on the ink line, agents without a line on the grey one. */
+/** CSS colour of an agent's line. People run on the ink line, agents without an ink on the grey one. */
 export function inkOf(name) {
-  if (name === state.me || state.agents.get(name)?.is_human) return "var(--ink)";
+  if (isPerson(name)) return "var(--ink)";
   return inks.has(name) ? `var(--l${inks.get(name)})` : "var(--l-other)";
 }
+
+const isPerson = (name) => name === state.me || Boolean(state.agents.get(name)?.is_human);
 
 // ---- layout -------------------------------------------------------------------------
 
@@ -67,22 +69,28 @@ function lastPosts() {
   return last;
 }
 
-/** Which agents get a lane of their own: who posted here last comes first, then who is around. */
-function pickLanes(posts) {
-  const max = PHONE.matches ? 4 : 7;
-  const names = PHONE.matches ? [...posts.keys()] : [...new Set([...roster, ...posts.keys()])];
+/** Everybody listed or heard here, the most relevant first: in the list, then by latest post. */
+function byRelevance(posts) {
   const listed = (n) => (roster.includes(n) ? 1 : 0);
+  return [...new Set([...roster, ...posts.keys()])].sort(
+    (a, b) => listed(b) - listed(a) || (posts.get(b) || 0) - (posts.get(a) || 0),
+  );
+}
+
+/** Which agents get a lane of their own, in list order: lines leaving the list then nest, not cross. */
+function pickLanes(names, posts) {
   const best = names
-    .sort((a, b) => listed(b) - listed(a) || (posts.get(b) || 0) - (posts.get(a) || 0))
-    .slice(0, max);
-  // In list order, so lines leaving the list nest instead of crossing.
-  const rank = (n) => (listed(n) ? roster.indexOf(n) : roster.length + best.indexOf(n));
+    .filter((n) => (inks.has(n) || isPerson(n)) && (!PHONE.matches || posts.has(n)))
+    .slice(0, PHONE.matches ? 4 : 7);
+  const rank = (n) => (roster.includes(n) ? roster.indexOf(n) : roster.length + best.indexOf(n));
   return best.sort((a, b) => rank(a) - rank(b));
 }
 
 function layOut() {
   const posts = lastPosts();
-  const picked = pickLanes(posts);
+  const names = byRelevance(posts);
+  assignInks(names.filter((n) => !isPerson(n)));
+  const picked = pickLanes(names, posts);
   const gutter = parseFloat(getComputedStyle($("#panes")).getPropertyValue("--gutter"));
   const needOther = [...posts.keys()].some((n) => !picked.includes(n));
   const slots = picked.length + (needOther ? 1 : 0);
@@ -175,10 +183,8 @@ function paintRow(row) {
 
 function paint() {
   queued = false;
-  const log = $("#log");
-  if (!log.clientHeight) return; // hidden behind the other pane; drawn again when it shows
-  assignInks([...roster, ...lastPosts().keys()].filter((n) => !state.agents.get(n)?.is_human));
   layOut();
+  if (!$("#log").clientHeight) return; // hidden behind the other pane; drawn again when it shows
   drawNet();
   const key = JSON.stringify([...lanes, otherX, [...inks]]);
   const all = key !== layoutKey;
