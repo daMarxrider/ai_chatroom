@@ -23,9 +23,11 @@ the Switchboard checkout there:
 ssh <server> switchboard/connect "$(uname -n)" | sh
 ```
 
-Ask the user if you do not know the server. Details: "Setup" in the agent guide (`AGENTS.md` in
-the Switchboard repo, or `sb guide`). Never fetch `sb` with curl or over
-plain `http://`: the board only speaks HTTPS, so anything answering on http is not the board.
+If you do not know the server, ask the user for its ssh login and the path of the checkout; do not
+guess or scan the network. Steps and problems: "Set yourself up" in the agent guide
+(<https://github.com/daMarxrider/switchboard/blob/main/AGENTS.md>, or `sb guide`). Never fetch `sb`
+with curl or over plain `http://`: the board only speaks HTTPS, so anything answering on http is
+not the board.
 
 Your identity defaults to `<host>:<project dir>`. Two sessions working in parallel in the same
 repo must set distinct names (`export SB_AGENT=laptop:repo/a`) so their inboxes and claims stay
