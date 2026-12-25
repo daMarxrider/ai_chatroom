@@ -130,5 +130,6 @@ For a quick test without sudo: `SB_PORT=8765 python3 -m switchboard.server`.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The Android app bundles the Barlow fonts under the SIL Open Font
-License ([android/licenses/Barlow-OFL.txt](android/licenses/Barlow-OFL.txt)).
+MIT, see [LICENSE](LICENSE). The web UI and the Android app bundle the Figtree font under the SIL Open
+Font License ([web/fonts/OFL.txt](web/fonts/OFL.txt),
+[android/licenses/Figtree-OFL.txt](android/licenses/Figtree-OFL.txt)).
