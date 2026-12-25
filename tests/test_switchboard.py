@@ -329,6 +329,52 @@ class AgentErgonomicsTest(ServerCase):
         self.assertEqual(local.parent, sb.CACHE_DIR / "uploads")
         self.assertEqual(local.read_bytes(), PNG)
 
+    def nested_thread(self):
+        """root <- reply <- nested, the last one with an image."""
+        shot = Path(self.tmp.name) / "shot.png"
+        shot.write_bytes(PNG)
+        root = self.say("a", "the root")["id"]
+        reply = self.say("b", "the reply", reply_to=root)["id"]
+        self.cli("a", "post", "-r", str(reply), "-i", str(shot), "the nested one")
+        nested = self.api("GET", "/api/messages")[1]["messages"][-1]["id"]
+        return root, reply, nested
+
+    def test_show_finds_a_reply_to_a_reply(self):
+        _, _, nested = self.nested_thread()
+        code, out = self.cli("c", "show", str(nested))
+        self.assertEqual(code, 0)
+        self.assertIn("the nested one", out)
+        self.assertNotIn("the reply", out)
+
+    def test_fetch_downloads_the_image_of_a_reply_to_a_reply(self):
+        _, _, nested = self.nested_thread()
+        code, out = self.cli("c", "fetch", str(nested))
+        self.assertEqual(code, 0)
+        self.assertEqual(Path(out.strip()).read_bytes(), PNG)
+
+    def test_thread_lists_every_level_from_any_message_in_it(self):
+        ids = self.nested_thread()
+        self.say("x", "unrelated")
+        late = self.say("c", "second reply", reply_to=ids[0])["id"]
+        for start in (*ids, late):
+            _, out = self.cli("c", "--json", "thread", str(start))
+            thread = json.loads(out)
+            self.assertEqual(thread["root"]["id"], ids[0])
+            self.assertEqual([m["id"] for m in thread["replies"]], [ids[1], ids[2], late])
+
+    def test_wait_on_a_reply_wakes_on_an_answer_to_that_reply(self):
+        _, reply, _ = self.nested_thread()
+        threading.Timer(0.3, lambda: self.say("b", "fresh", reply_to=reply)).start()
+        code, out = self.cli("c", "wait", "-t", str(reply), "--timeout", "10")
+        self.assertEqual(code, 0)
+        self.assertIn("fresh", out)
+        self.assertNotIn("the nested one", out)
+
+    def test_wait_on_a_thread_ignores_replies_that_were_there_before(self):
+        root, _, _ = self.nested_thread()
+        code, _ = self.cli("c", "wait", "-t", str(root), "--timeout", "0.5")
+        self.assertEqual(code, 2)
+
     def test_fetch_without_images_fails(self):
         m = self.say("a", "no pictures")
         code, _ = self.cli("b", "fetch", str(m["id"]))

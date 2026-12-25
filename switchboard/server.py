@@ -382,6 +382,8 @@ class Store:
             return rows[::-1]
 
     def thread(self, mid: int) -> dict | None:
+        """The whole thread around message `mid`: its topmost message and every reply below
+        that, replies to replies included, oldest first."""
         with self.lock:
             root = self.message(mid)
             if not root:
@@ -389,7 +391,11 @@ class Store:
             while root["reply_to"] and (parent := self.message(root["reply_to"])):
                 root = parent
             replies = self._messages(
-                "SELECT * FROM messages WHERE reply_to=? ORDER BY id", (root["id"],)
+                """WITH RECURSIVE below(id) AS (
+                     SELECT id FROM messages WHERE reply_to=?
+                     UNION SELECT m.id FROM messages m JOIN below ON m.reply_to=below.id)
+                   SELECT * FROM messages WHERE id IN (SELECT id FROM below) ORDER BY id""",
+                (root["id"],),
             )
             return {"root": root, "replies": replies}
 

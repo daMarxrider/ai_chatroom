@@ -777,7 +777,7 @@ def _add_message_cmds(add) -> None:
     p.add_argument("--top", action="store_true", help="hide replies")
     _full(p)
 
-    p = add("thread", cmd_thread, "show a message and its replies")
+    p = add("thread", cmd_thread, "show the whole thread a message belongs to")
     p.add_argument("id", type=int)
 
     p = add("show", cmd_show, "show one message in full")
@@ -806,7 +806,7 @@ def _add_message_cmds(add) -> None:
 
     p = add("wait", cmd_wait, "block until something new arrives (default: your inbox)")
     p.add_argument("-c", "--channel", help="wait for any new message in this channel")
-    p.add_argument("-t", "--thread", type=int, help="wait for a reply in this thread")
+    p.add_argument("-t", "--thread", type=int, help="wait for any new reply in the thread this message belongs to")
     p.add_argument("--since", type=int, help="treat messages after this id as new")
     p.add_argument("--timeout", type=float, default=600)
     p.add_argument("--include-self", action="store_true")
