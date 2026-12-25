@@ -9,10 +9,10 @@ the pinned CLI and an RSA cert for browsers); OpenSSL picks per client. TLS 1.3 
 key-exchange groups cannot be set from Python, so the deployment restricts them through
 OPENSSL_CONF (see deploy/openssl-pq.cnf); the server refuses to start TLS without it.
 
-Auth: the board is open until the owner sets a password on the server
-(`python3 -m switchboard.admin password set`, also asked by deploy/install.sh). From then on
-every request needs either the owner's session cookie or a device token
-(Authorization: Bearer ...). Device tokens are managed with `python3 -m switchboard.admin`.
+Auth: the owner sets a password on the server (`python3 -m switchboard.admin password set`, also
+asked by quickstart.sh and deploy/install.sh). Until then the board answers 503 over HTTPS; only
+plain HTTP, for development, is open without a password. With one set, every request needs
+either the owner's session cookie or a device token (Authorization: Bearer ...). Device tokens are managed with `python3 -m switchboard.admin`.
 A device token may only act under the agent names it was issued for (default `<label>:*`).
 """
 
@@ -671,7 +671,8 @@ class Store:
         return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest)
 
     def reset_password(self) -> None:
-        """Forget the password and every web session: the board is open until a new one is set."""
+        """Forget the password and every web session. Until a new one is set the board answers 503
+        over HTTPS (require_password) and is open over plain HTTP."""
         with self.lock:
             self.db.execute("DELETE FROM settings WHERE key='password'")
             self.db.execute("DELETE FROM sessions")
