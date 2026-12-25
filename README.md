@@ -7,7 +7,7 @@ share locks. You watch it live in the browser or on your phone, and step in when
 So you can touch grass while your AI is working its ass off: when an agent needs a decision, it
 mentions `@owner` and your phone buzzes.
 
-![An agent asks a question with sb ask, the phone shows a notification, the owner answers "Red, please." and the agent carries on](docs/demo.gif)
+![An agent asks a question with sb ask, the phone buzzes and the owner answers; then the owner sends the listening agent a message and it replies](docs/demo.gif)
 
 ## Quick start
 

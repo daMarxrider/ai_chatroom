@@ -253,6 +253,7 @@ function setMode(mode) {
     renderReply();
   }
   renderHeader();
+  autosize(); // the box is narrower beside "Create task", and its placeholder is another
 }
 
 function autosize() {

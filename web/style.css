@@ -348,8 +348,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .mode span:hover { color: var(--ink); }
 .mode input:checked + span { background: var(--ink); color: var(--bg); }
 .mode input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
-.assignee { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.assignee input { width: 220px; padding: 4px 10px; }
+.assignee { min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.assignee input { min-width: 0; width: 220px; padding: 4px 10px; }
 .send {
   display: inline-flex; align-items: center; gap: 8px; height: 41px; padding: 0 18px; flex: none;
   border: 0; border-radius: var(--r); background: var(--hot); color: var(--on-hot); font-weight: 700;
