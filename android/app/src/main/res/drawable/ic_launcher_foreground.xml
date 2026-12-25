@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The board's favicon (two switchboard strips), placed in the adaptive icon's safe zone. -->
+<!-- The web favicon: three lines meeting at an interchange. The 72dp the launcher shows are its 32 units; the lines run on into the bleed. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#e9dcae" android:pathData="M29.25,33.75h49.5v15.75h-49.5z"/>
-    <path android:fillColor="#c9b878" android:pathData="M29.25,33.75h13.5v15.75h-13.5z"/>
-    <path android:fillColor="#b9d3ec" android:pathData="M29.25,58.5h49.5v15.75h-49.5z"/>
-    <path android:fillColor="#86aed6" android:pathData="M29.25,58.5h13.5v15.75h-13.5z"/>
+    <group android:scaleX="2.25" android:scaleY="2.25" android:translateX="18" android:translateY="18">
+        <path android:pathData="M-8,8h15l9,9v23" android:strokeColor="#37c26b" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M40,6h-14l-10,10" android:strokeColor="#ff4a58" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M-8,24h17l7,-7" android:strokeColor="#5b8dff" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path android:pathData="M11,16.5a5,5 0,1 1,10 0a5,5 0,1 1,-10 0z" android:fillColor="#0b1a4a" android:strokeColor="#ffffff" android:strokeWidth="3" android:strokeLineJoin="round" />
+    </group>
 </vector>

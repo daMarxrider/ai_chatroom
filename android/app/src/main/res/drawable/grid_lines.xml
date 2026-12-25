@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Behind the fingerprint cells: shows through 1dp gaps as the grid's rules. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="@color/paper_rule" />
-    <corners android:radius="3dp" />
+    <solid android:color="@color/line" />
+    <corners android:radius="7dp" />
 </shape>

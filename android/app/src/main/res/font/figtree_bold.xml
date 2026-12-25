@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For Material widgets that take a font but ignore textFontWeight. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font android:fontStyle="normal" android:fontWeight="700" android:font="@font/figtree_variable" android:fontVariationSettings="'wght' 700" />
+</font-family>

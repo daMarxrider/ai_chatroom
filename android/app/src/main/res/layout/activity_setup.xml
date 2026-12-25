@@ -5,7 +5,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bay_deep"
+    android:background="@color/shell"
     android:orientation="vertical">
 
     <ScrollView
@@ -18,6 +18,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
             android:paddingTop="20dp"
@@ -27,7 +28,7 @@
                 style="@style/Text.Switchboard.Mark"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/mark" />
+                android:text="@string/app_name" />
 
             <!-- Step 1: address -->
             <LinearLayout
@@ -55,7 +56,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
-                    android:background="@drawable/panel"
+                    android:background="@drawable/card"
                     android:orientation="vertical"
                     android:padding="20dp">
 
@@ -126,7 +127,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:background="@drawable/rules"
+                    android:background="@drawable/grid_lines"
                     android:columnCount="4"
                     android:importantForAccessibility="yes"
                     android:padding="1dp"
@@ -144,8 +145,7 @@
                         style="@style/Text.Switchboard.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/cert_on_server"
-                        android:textColor="@color/bay_placeholder" />
+                        android:text="@string/cert_on_server" />
 
                     <TextView
                         style="@style/Text.Switchboard.Mono"
@@ -165,6 +165,18 @@
                         android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- Decoration in the room both steps leave over: it asks for no height of its own, runs out
+                 through the right edge, and SetupActivity hides it when it would not fit whole. -->
+            <View
+                android:id="@+id/lines"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginHorizontal="-20dp"
+                android:layout_weight="1"
+                android:foreground="@drawable/setup_lines"
+                android:foregroundGravity="bottom|right"
+                android:importantForAccessibility="no" />
         </LinearLayout>
     </ScrollView>
 
@@ -173,7 +185,7 @@
         android:id="@+id/actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bay_deep"
+        android:background="@color/shell"
         android:gravity="end"
         android:orientation="horizontal"
         android:paddingHorizontal="20dp"
@@ -195,8 +207,6 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:backgroundTint="@color/bay_action"
-            android:text="@string/setup_connect"
-            android:textColor="@color/bay_action_text" />
+            android:text="@string/setup_connect" />
     </LinearLayout>
 </LinearLayout>

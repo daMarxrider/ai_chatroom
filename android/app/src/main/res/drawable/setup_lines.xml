@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup: lines that run in from the right edge and meet at an interchange. Bends only at 45 and 90 degrees. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp" android:height="216dp"
+    android:viewportWidth="300" android:viewportHeight="216">
+    <group android:translateY="16">
+        <path android:pathData="M40,30H88L236,178H300" android:strokeColor="@color/track_green" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:pathData="M20,100H300" android:strokeColor="@color/track_cobalt" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:pathData="M64,170H88L214,44H300" android:strokeColor="@color/track_scarlet" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:pathData="M258,16V178" android:strokeColor="@color/track_amber" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:pathData="M34,30a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M14,100a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M58,170a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M252,16a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M252,44a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M252,100a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M252,178a6,6 0,1 1,12 0a6,6 0,1 1,-12 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M147,100a11,11 0,1 1,22 0a11,11 0,1 1,-22 0z" android:fillColor="@color/shell" android:strokeColor="@color/shell_text" android:strokeWidth="5" android:strokeLineJoin="round" />
+    </group>
+</vector>
